@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "cache-meter",
-      "source": "./",
+      "source": "./plugin",
       "description": "Stop wasting tokens: keeps your prompt cache warm through breaks with /keepwarm, shows when it expires and what each answer costs.",
       "category": "productivity",
       "tags": [

@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 10
     env:
       # The version the tests were written against; bump deliberately after reading its release notes.
-      CLAUDE_CODE_VERSION: 2.1.316
+      CLAUDE_CODE_VERSION: 2.1.341
       DISABLE_AUTOUPDATER: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,7 +40,7 @@ jobs:
       - name: No parameters named h or on
         run: |
           rc=0
-          grep -nE '(^|[^A-Za-z0-9_$])(h|on) =>|\(h[,)]|, ?(h|on)\)' hooks/*.ts hooks/*.tsx || rc=$?
+          grep -nE '(^|[^A-Za-z0-9_$])(h|on) =>|\(h[,)]|, ?(h|on)\)' plugin/hooks/*.ts plugin/hooks/*.tsx || rc=$?
           # 0 = a forbidden parameter found, 2 = files unreadable: both fail; 1 = none found.
           test "$rc" -eq 1
       # The file rules of Anthropic's plugin directory a script can check (size, binaries, lockfiles, launchers).
@@ -53,20 +53,32 @@ jobs:
           shellcheck .github/scripts/*.sh
           tmp=$(mktemp -d)
           git ls-files -z | xargs -0 -I{} cp --parents {} "$tmp"
-          git -C "$tmp" init -q && echo '{}' > "$tmp/package-lock.json" && git -C "$tmp" add -A
+          git -C "$tmp" init -q && echo '{}' > "$tmp/plugin/package-lock.json" && git -C "$tmp" add -A
           if bash "$tmp/.github/scripts/directory-checks.sh" > "$tmp/out.txt"; then echo "directory-checks.sh passed a planted lockfile"; exit 1; fi
           grep -q lockfile "$tmp/out.txt"
           # …and a planted merge-conflict marker.
-          rm "$tmp/package-lock.json" && git -C "$tmp" rm -q --cached package-lock.json
+          rm "$tmp/plugin/package-lock.json" && git -C "$tmp" rm -q --cached plugin/package-lock.json
           printf '<<<<<<< HEAD\nx\n' > "$tmp/conflicted.md" && git -C "$tmp" add conflicted.md
           if bash "$tmp/.github/scripts/directory-checks.sh" > "$tmp/out.txt"; then echo "directory-checks.sh passed a planted conflict marker"; exit 1; fi
           grep -q "merge-conflict markers" "$tmp/out.txt"
           # …and an icon path to a file that isn't there.
           git -C "$tmp" rm -q -f --cached conflicted.md
-          python3 -c "import json,sys; p=sys.argv[1]; d=json.load(open(p)); d['icon']='./.claude-plugin/missing.png'; open(p,'w').write(json.dumps(d))" "$tmp/.claude-plugin/plugin.json"
+          python3 -c "import json,sys; p=sys.argv[1]; d=json.load(open(p)); d['icon']='./.claude-plugin/missing.png'; open(p,'w').write(json.dumps(d))" "$tmp/plugin/.claude-plugin/plugin.json"
           if bash "$tmp/.github/scripts/directory-checks.sh" > "$tmp/out.txt" 2>&1; then echo "directory-checks.sh passed a missing icon"; exit 1; fi
           grep -q "icon file missing" "$tmp/out.txt"
-      # Manifest, marketplace, hooks module and state contract; warnings fail the build.
+          git -C "$tmp" checkout -q -- plugin/.claude-plugin/plugin.json
+          # …and agent instructions inside the plugin folder (the directory restricts them).
+          echo x > "$tmp/plugin/AGENTS.md" && git -C "$tmp" add plugin/AGENTS.md
+          if bash "$tmp/.github/scripts/directory-checks.sh" > "$tmp/out.txt" 2>&1; then echo "directory-checks.sh passed AGENTS.md in plugin/"; exit 1; fi
+          grep -q "keep it outside plugin/" "$tmp/out.txt"
+          git -C "$tmp" rm -q -f plugin/AGENTS.md
+          # …and a plugin README that drifted from the root one.
+          echo drift >> "$tmp/plugin/README.md"
+          if bash "$tmp/.github/scripts/directory-checks.sh" > "$tmp/out.txt" 2>&1; then echo "directory-checks.sh passed a drifted README"; exit 1; fi
+          grep -q "plugin/README.md differs" "$tmp/out.txt"
+      # The marketplace at the root, then the plugin folder (manifest, hooks module, state contract);
+      # warnings fail the build.
       - run: claude plugin validate --strict .
+      - run: claude plugin validate --strict plugin
       # The mod's tests run against the engine with no session, sign-in or network.
-      - run: claude plugin test .
+      - run: claude plugin test plugin

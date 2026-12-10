@@ -1,5 +1,7 @@
 .DS_Store
 # Von Claude Code beim Laden erzeugte Typdeklarationen
+plugin/.claude-plugin/types/
+# …and where they lay before the plugin moved into plugin/ (0.14.0), in checkouts that loaded the root
 .claude-plugin/types/
 node_modules/
 

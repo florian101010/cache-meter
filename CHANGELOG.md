@@ -2,6 +2,31 @@
 
 All notable changes to Cache Meter, a Claude Code mod. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] – 2026-12-10
+
+The plugin moves into the folder `plugin/` of the repository, so Anthropic's directory reads only the plugin and not the CI scripts, guides and tests around it. Nothing changes in what the mod does. Requires Claude Code 2.1.295 or later.
+
+### Changed
+- **The plugin is the folder `plugin/`**: manifest, icon, hooks module, state contract, tests, README and license. The marketplace at the repository root points there (`"source": "./plugin"`), so `claude plugin install cache-meter --marketplace florian101010/cache-meter` and `claude plugin update` work as before.
+- **Loaded from a clone** (`--plugin-dir` or `CLAUDE_CODE_PLUGIN_DIRS`): use the clone's `plugin` folder, not the repository root.
+- The directory's findings on 0.13.1 that came from files outside the plugin – `.github/scripts/directory-checks.sh` (credential and "stays the same" findings), `.github/scripts/upstream-docs.sh` and `CONTRIBUTING.md` (download-and-run), the `.sh`, `CLAUDE.md` and `AGENTS.md` files – are outside the submitted folder now.
+- README links are absolute, so the same text is the repository's README and the plugin's; CI checks that `plugin/README.md` and `plugin/LICENSE` match the root's.
+- CI's directory checks look at `plugin/` and also fail on a script or agent file inside it and on more than 500 KiB of text.
+
+## [0.13.2] – 2026-12-10
+
+Passes `claude plugin validate --strict` again on Claude Code 2.1.341, whose type check failed 0.13.1. Requires Claude Code 2.1.295 or later.
+
+### Fixed
+- **The pane's seat:** 2.1.341 adds the seats `full` (a pane opened with `placement: "full"`) and, on the desktop app, `widget`; the types say to treat any seat but those known as `dock`. Cache Meter now does, so only `inline` counts as above the prompt – no change you would notice, since it never asks for either seat.
+- **Tests:** the band's props carry `isCollapsed`, new and required in 2.1.341.
+
+### Changed
+- **For Anthropic's plugin directory**, which refused 0.13.1:
+  - The mod's state is read and written through two helpers of its own on `$.state.get` and `$.state.set`, each with a literal key, instead of claude-code's `read` and `update`. The directory follows `$` only into functions declared in the same file (its finding on `hooks/register.tsx`). Same behaviour: an unwritten key answers its initial value, and a write retries when another write came in between.
+  - The README's hook table says outright that the `turn.step` hook changes nothing in the request or in Claude's reply, adds, changes or removes no tool call and takes no permission decision.
+- CI pinned to Claude Code 2.1.341 (tested with it: `validate --strict`, `tsc -p .`, 220 tests, the smoke test).
+
 ## [0.13.1] – 2026-11-02
 
 Nothing cut off in a narrow pane. Requires Claude Code 2.1.295 or later.
@@ -348,6 +373,8 @@ Changes for Anthropic's plugin directory, whose validation blocked 0.5.1.
 - Pane `/tokens`: per-request token history, totals, plan limits, cost.
 - `/keepwarm`.
 
+[0.14.0]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.13.2...cache-meter--v0.14.0
+[0.13.2]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.13.1...cache-meter--v0.13.2
 [0.13.1]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.13.0...cache-meter--v0.13.1
 [0.13.0]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.12.3...cache-meter--v0.13.0
 [0.12.3]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.12.2...cache-meter--v0.12.3

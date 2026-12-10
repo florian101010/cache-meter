@@ -70,7 +70,7 @@ function band(bodyColumns: number, isWorking = false) {
   return {
     plugin: 'cache-meter',
     component: 'AbovePrompt' as const,
-    props: { hasSurvey: false, isWorking, maxRows: 3, bodyColumns, scroll: { offset: 0, bodyRows: 3 }, view: {} },
+    props: { hasSurvey: false, isCollapsed: false, isWorking, maxRows: 3, bodyColumns, scroll: { offset: 0, bodyRows: 3 }, view: {} },
   }
 }
 
