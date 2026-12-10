@@ -16,7 +16,7 @@ body:
     id: mod-version
     attributes:
       label: Cache Meter version
-      description: '`version` in `.claude-plugin/plugin.json`, or `claude plugin list`'
+      description: '`version` in `plugin/.claude-plugin/plugin.json`, or `claude plugin list`'
     validations:
       required: true
   - type: dropdown
