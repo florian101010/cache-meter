@@ -16,8 +16,8 @@
 // time since the last response; /clear, /resume, /branch reset $.state), classic.PostModelSwitch
 // (the engine's own cache_ttl and re-cache estimate).
 
-import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, ThemeKey } from 'claude-code'
+import { atom } from 'claude-code'
+import type { Atom, EngineInterface, Register, ThemeKey } from 'claude-code'
 
 import type { AgentUse, CacheInfo, ColdWrite, ContextMap, Health, KeepWarm, Measure, ServerToolCall, Step, ToolResults, Totals, TtlConfig, Usage4 } from './state'
 import {
@@ -123,9 +123,23 @@ const STEPS_KEPT = 80
 // A Context-tab row after its name: ' ' + bar + ' ' + tokens (6) + share (5).
 const ROW_FIGURES = 13
 
-const cacheA = atom({ plugin: 'cache-meter', key: 'cache' } as const, null)
-const stepsA = atom({ plugin: 'cache-meter', key: 'steps' } as const, [])
-const totalsA = atom({ plugin: 'cache-meter', key: 'totals' } as const, {
+// Each $.state key as a literal reference of its own: $.state.get and $.state.set take only such a
+// reference (claude plugin validate), and the two switches below name one per atom.
+const CACHE_REF = { plugin: 'cache-meter', key: 'cache' } as const
+const STEPS_REF = { plugin: 'cache-meter', key: 'steps' } as const
+const TOTALS_REF = { plugin: 'cache-meter', key: 'totals' } as const
+const MEASURE_REF = { plugin: 'cache-meter', key: 'measure' } as const
+const TTL_REF = { plugin: 'cache-meter', key: 'reportedTtl' } as const
+const KEEP_REF = { plugin: 'cache-meter', key: 'keepWarm' } as const
+const COLD_REF = { plugin: 'cache-meter', key: 'coldWrites' } as const
+const AGENTS_REF = { plugin: 'cache-meter', key: 'agents' } as const
+const TOOL_RESULTS_REF = { plugin: 'cache-meter', key: 'toolResults' } as const
+const CONTEXT_MAP_REF = { plugin: 'cache-meter', key: 'contextMap' } as const
+const HEALTH_REF = { plugin: 'cache-meter', key: 'health' } as const
+const TTL_CONFIG_REF = { plugin: 'cache-meter', key: 'ttlConfig' } as const
+const cacheA = atom(CACHE_REF, null)
+const stepsA = atom(STEPS_REF, [])
+const totalsA = atom(TOTALS_REF, {
   main: ZERO,
   sub: ZERO,
   mainSteps: 0,
@@ -135,9 +149,9 @@ const totalsA = atom({ plugin: 'cache-meter', key: 'totals' } as const, {
   busyMs: 0,
   busyTurns: 0,
 })
-const measureA = atom({ plugin: 'cache-meter', key: 'measure' } as const, null)
-const ttlA = atom({ plugin: 'cache-meter', key: 'reportedTtl' } as const, null)
-const keepA = atom({ plugin: 'cache-meter', key: 'keepWarm' } as const, {
+const measureA = atom(MEASURE_REF, null)
+const ttlA = atom(TTL_REF, null)
+const keepA = atom(KEEP_REF, {
   until: null,
   pings: 0,
   readTokens: 0,
@@ -145,12 +159,12 @@ const keepA = atom({ plugin: 'cache-meter', key: 'keepWarm' } as const, {
   auto: null,
   pausePings: 0,
 })
-const coldA = atom({ plugin: 'cache-meter', key: 'coldWrites' } as const, [])
-const agentsA = atom({ plugin: 'cache-meter', key: 'agents' } as const, {} as Record<string, AgentUse>)
+const coldA = atom(COLD_REF, [])
+const agentsA = atom(AGENTS_REF, {} as Record<string, AgentUse>)
 const NO_RESULTS: ToolResults = { byTool: {}, largest: [], since: null }
-const toolResultsA = atom({ plugin: 'cache-meter', key: 'toolResults' } as const, NO_RESULTS)
-const contextMapA = atom({ plugin: 'cache-meter', key: 'contextMap' } as const, null)
-const healthA = atom({ plugin: 'cache-meter', key: 'health' } as const, {
+const toolResultsA = atom(TOOL_RESULTS_REF, NO_RESULTS)
+const contextMapA = atom(CONTEXT_MAP_REF, null)
+const healthA = atom(HEALTH_REF, {
   stops: {},
   errors: {},
   subErrors: {},
@@ -160,12 +174,68 @@ const healthA = atom({ plugin: 'cache-meter', key: 'health' } as const, {
   toolCalls: {},
   unexpected: { count: 0, written: 0, lastAt: null, lastIdleMs: null },
 })
-const ttlConfigA = atom({ plugin: 'cache-meter', key: 'ttlConfig' } as const, {
+const ttlConfigA = atom(TTL_CONFIG_REF, {
   force5m: false,
   envTtl: null,
   settingTtl: null,
   enable1h: false,
 })
+
+// The atoms are read and written through these helpers instead of claude-code's read and update: the plugin
+// directory follows $ only into functions declared in the same file (its finding on 0.13.1). Same behaviour
+// as those (types: read, update): nothing written yet answers the atom's initial value; a change reads,
+// applies and writes with ifVersion, and tries again when another write came in between.
+const STATE_TRIES = 50
+
+async function getState($: EngineInterface, a: object): Promise<{ value: unknown; version: number }> {
+  switch (a) {
+    case cacheA: return $.state.get(CACHE_REF)
+    case stepsA: return $.state.get(STEPS_REF)
+    case totalsA: return $.state.get(TOTALS_REF)
+    case measureA: return $.state.get(MEASURE_REF)
+    case ttlA: return $.state.get(TTL_REF)
+    case keepA: return $.state.get(KEEP_REF)
+    case coldA: return $.state.get(COLD_REF)
+    case agentsA: return $.state.get(AGENTS_REF)
+    case toolResultsA: return $.state.get(TOOL_RESULTS_REF)
+    case contextMapA: return $.state.get(CONTEXT_MAP_REF)
+    case healthA: return $.state.get(HEALTH_REF)
+    case ttlConfigA: return $.state.get(TTL_CONFIG_REF)
+  }
+  throw new Error('state: an atom without a reference')
+}
+
+async function setState($: EngineInterface, a: object, value: unknown, ifVersion: number): Promise<boolean> {
+  switch (a) {
+    case cacheA: return (await $.state.set(CACHE_REF, value as never, { ifVersion })).isSet
+    case stepsA: return (await $.state.set(STEPS_REF, value as never, { ifVersion })).isSet
+    case totalsA: return (await $.state.set(TOTALS_REF, value as never, { ifVersion })).isSet
+    case measureA: return (await $.state.set(MEASURE_REF, value as never, { ifVersion })).isSet
+    case ttlA: return (await $.state.set(TTL_REF, value as never, { ifVersion })).isSet
+    case keepA: return (await $.state.set(KEEP_REF, value as never, { ifVersion })).isSet
+    case coldA: return (await $.state.set(COLD_REF, value as never, { ifVersion })).isSet
+    case agentsA: return (await $.state.set(AGENTS_REF, value as never, { ifVersion })).isSet
+    case toolResultsA: return (await $.state.set(TOOL_RESULTS_REF, value as never, { ifVersion })).isSet
+    case contextMapA: return (await $.state.set(CONTEXT_MAP_REF, value as never, { ifVersion })).isSet
+    case healthA: return (await $.state.set(HEALTH_REF, value as never, { ifVersion })).isSet
+    case ttlConfigA: return (await $.state.set(TTL_CONFIG_REF, value as never, { ifVersion })).isSet
+  }
+  throw new Error('state: an atom without a reference')
+}
+
+async function readState<T>($: EngineInterface, a: Atom<T>): Promise<T> {
+  const got = await getState($, a)
+  return got.value === undefined ? a.initial : (got.value as T)
+}
+
+async function updateState<T>($: EngineInterface, a: Atom<T>, change: (value: T) => T): Promise<T> {
+  for (let tries = 1; ; tries += 1) {
+    const got = await getState($, a)
+    const value = change(got.value === undefined ? a.initial : (got.value as T))
+    if (await setState($, a, value, got.version)) return value
+    if (tries >= STATE_TRIES) throw new Error(`state ${a.ref.key}: still changing after ${STATE_TRIES} tries`)
+  }
+}
 
 // Module values the top-level helpers read: the option (fixed per load), whether a person is at the
 // prompt, a ping in flight, and how many main-thread requests are running. None is drawn, and a reload
@@ -279,10 +349,10 @@ const TABS = ['overview', 'context', 'health'] as const
 let tab: (typeof TABS)[number] = 'overview'
 
 async function ttlNow($: EngineInterface) {
-  const measure = await read($, measureA)
-  const config = await read($, ttlConfigA)
+  const measure = await readState($, measureA)
+  const config = await readState($, ttlConfigA)
 
-  return resolveTtl({ setting, ...config, reported: await read($, ttlA), limits: measure?.limits ?? [] })
+  return resolveTtl({ setting, ...config, reported: await readState($, ttlA), limits: measure?.limits ?? [] })
 }
 
 // The TTL controls a session runs under (prompt-caching § Choose the TTL yourself). Read at start
@@ -304,7 +374,7 @@ async function loadTtlConfig($: EngineInterface) {
     settingTtl,
     enable1h: (await $.env.get('ENABLE_PROMPT_CACHING_1H')) === '1',
   }
-  await update($, ttlConfigA, () => config)
+  await updateState($, ttlConfigA, () => config)
 }
 
 // A first reading, so the band has the window and the auto-compact point before any turn.
@@ -313,7 +383,7 @@ async function measureNow($: EngineInterface) {
     const usage = await $.session.usage({ breakdown: 'summary' })
     const now = await $.clock.now()
     const auto = autoCompactOf(usage.context.breakdown, usage.context.window)
-    await update($, measureA, m => ({
+    await updateState($, measureA, m => ({
       percent: usage.context.percent ?? null,
       tokens: usage.context.tokens ?? null,
       window: usage.context.window,
@@ -341,7 +411,7 @@ async function mapContext($: EngineInterface, breakdown: BreakdownLike | null | 
   try {
     const at = await $.clock.now()
     const map = contextMapOf(breakdown, detail, at)
-    await update($, contextMapA, () => map)
+    await updateState($, contextMapA, () => map)
   } catch (error) {
     // A breakdown of another shape: keep the last map, and say so in the debug log.
     logOnce($, 'context breakdown', error)
@@ -369,11 +439,11 @@ async function countExactly($: EngineInterface) {
 // Claude Code's own verdict on the cache against Cache Meter's clock, taken before either is acted on.
 // Skipped while Cache Meter knows nothing of the cache (no request seen, e.g. right after /resume reset $.state).
 async function recordCheck($: EngineInterface, engineWarm: boolean, source: 'model' | 'resume') {
-  const cache = await read($, cacheA)
+  const cache = await readState($, cacheA)
   if (cache === null) return
   const now = await $.clock.now()
   const ourWarm = cacheStatus(cache, now, (await ttlNow($)).ms).kind === 'warm'
-  await update($, healthA, prev => ({
+  await updateState($, healthA, prev => ({
     ...prev,
     checks: {
       agreed: prev.checks.agreed + (engineWarm === ourWarm ? 1 : 0),
@@ -417,14 +487,14 @@ async function tickBody($: EngineInterface) {
   } catch {
     // Only the redraw pace: keepwarm below must run regardless.
   }
-  const keep = await read($, keepA)
+  const keep = await readState($, keepA)
   // No ping while a main request runs: that request touches the cache anyway.
   if (keep.until === null || isPinging || mainRequests > 0) return
   const now = await $.clock.now()
   const isAuto = keep.auto !== null
   // A soft end: a fixed run is over; for auto only this break – it stays on and covers the next one.
   if (now > keep.until || (isAuto ? keep.pausePings : keep.pings) >= MAX_PINGS) {
-    await update($, keepA, k => ({ ...k, until: null }))
+    await updateState($, keepA, k => ({ ...k, until: null }))
     const text = isAuto
       ? `Keepwarm auto: break longer than ${durationLabel(keep.auto ?? 0)}${keep.pausePings >= MAX_PINGS ? ` (${MAX_PINGS} pings)` : ''} – the cache may expire; on again with your next answer`
       : `Keepwarm finished (${keep.pings} pings)`
@@ -439,10 +509,10 @@ async function tickBody($: EngineInterface) {
 
     return
   }
-  const cache = await read($, cacheA)
+  const cache = await readState($, cacheA)
   const status = cacheStatus(cache, now, ttl.ms)
   if (status.kind !== 'warm' || cache === null) {
-    await update($, keepA, k => ({ ...k, until: null }))
+    await updateState($, keepA, k => ({ ...k, until: null }))
     // Auto waits quietly for the next answer; a fixed run says why it ended.
     if (!isAuto) $.ui.toast(status.kind === 'empty' ? 'Keepwarm off: no cache to keep warm' : 'Keepwarm off: the cache has already expired')
 
@@ -468,11 +538,11 @@ async function tickBody($: EngineInterface) {
 
       return
     }
-    const measure = await read($, measureA)
+    const measure = await readState($, measureA)
     const expected = measure?.tokens ?? cache.contextTokens
     const got = reply.usage.cache_read_input_tokens
     const wrote = reply.usage.cache_creation_input_tokens
-    await update($, keepA, k => ({ ...k, pings: k.pings + 1, pausePings: k.pausePings + 1, readTokens: k.readTokens + got, lastPingAt: startedAt }))
+    await updateState($, keepA, k => ({ ...k, pings: k.pings + 1, pausePings: k.pausePings + 1, readTokens: k.readTokens + got, lastPingAt: startedAt }))
     // A miss (little read) or a partial miss (much written next to what was read): the cache was
     // not what the TTL assumption said. Stop paying for pings.
     if (got === 0 || (expected > 0 && got < expected * PING_HIT_SHARE) || wrote >= got * PING_WRITE_SHARE) {
@@ -480,7 +550,7 @@ async function tickBody($: EngineInterface) {
 
       return
     }
-    await update($, cacheA, c => (c === null ? c : { ...c, lastAt: startedAt }))
+    await updateState($, cacheA, c => (c === null ? c : { ...c, lastAt: startedAt }))
     heartbeat = { until: (await $.clock.now()) + HEARTBEAT_MS, read: got }
     await paceRedraws($)
   } finally {
@@ -507,13 +577,13 @@ async function explainBreak(
   effort: string | number | undefined,
   change: string | null,
 ): Promise<string> {
-  const was = toolNamesOf(await read($, contextMapA))
+  const was = toolNamesOf(await readState($, contextMapA))
   let tools: { added: number; removed: number } | null = null
   let isToolsUnknown = false
   try {
     const usage = await $.session.usage({ breakdown: 'summary' })
     await mapContext($, usage.context.breakdown, 'summary')
-    const map = await read($, contextMapA)
+    const map = await readState($, contextMapA)
     const is = toolNamesOf(map)
     // With tool search active, loading a deferred tool keeps the prefix (prompt-caching › Connecting or
     // removing an MCP server): a change in loaded tools is then no cause.
@@ -540,7 +610,7 @@ async function explainBreak(
 
 // A subagent's request: summed under its id; its type and task looked up once ($.agent.list).
 async function countAgent($: EngineInterface, id: string, u: Usage4, model: string) {
-  const known = (await read($, agentsA))[id]
+  const known = (await readState($, agentsA))[id]
   // Looked up until it succeeds: a failed lookup leaves the id as the label and is tried again.
   let label = known?.isNamed ? known.label : null
   let isNamed = known?.isNamed ?? false
@@ -553,7 +623,7 @@ async function countAgent($: EngineInterface, id: string, u: Usage4, model: stri
       label = agentLabel(undefined, id)
     }
   }
-  await update($, agentsA, all => {
+  await updateState($, agentsA, all => {
     const was = all[id] ?? { ...ZERO, steps: 0, label: label ?? id, model, isNamed }
 
     return { ...all, [id]: { ...add(was, u), steps: was.steps + 1, label: label ?? was.label, model, isNamed } }
@@ -565,9 +635,9 @@ async function countAgent($: EngineInterface, id: string, u: Usage4, model: stri
 async function maybeNotify($: EngineInterface) {
   if (!expiryNotice || !isInteractive || mainRequests > 0 || isPinging) return
   const now = await $.clock.now()
-  const keep = await read($, keepA)
+  const keep = await readState($, keepA)
   if (keep.until !== null && keep.until > now) return
-  const cache = await read($, cacheA)
+  const cache = await readState($, cacheA)
   const ttl = await ttlNow($)
   const status = cacheStatus(cache, now, ttl.ms)
   if (cache === null || status.kind !== 'warm' || ttl.ms < HOUR || cache.contextTokens < COLD_MIN) return
@@ -582,7 +652,7 @@ async function maybeNotify($: EngineInterface) {
     // Stored (other mods can read the state) and drawn: one line, cut to 80 characters.
     reason = cleanLabel(error instanceof Error ? error.message : String(error))
   }
-  await update($, healthA, health => {
+  await updateState($, healthA, health => {
     const n = health.notice ?? { sent: 0, lastReason: null }
 
     return { ...health, notice: reason === null ? { sent: n.sent + 1, lastReason: null } : { ...n, lastReason: reason } }
@@ -592,14 +662,14 @@ async function maybeNotify($: EngineInterface) {
 // /tokens report: gathers what the pane shows into Markdown and puts it on the clipboard ($.ui.copy).
 async function copyReport($: EngineInterface): Promise<string> {
   const [measure, totals, steps, health, map, agents, results, keep] = [
-    await read($, measureA),
-    await read($, totalsA),
-    await read($, stepsA),
-    await read($, healthA),
-    await read($, contextMapA),
-    await read($, agentsA),
-    (await read($, toolResultsA)) ?? NO_RESULTS,
-    await read($, keepA),
+    await readState($, measureA),
+    await readState($, totalsA),
+    await readState($, stepsA),
+    await readState($, healthA),
+    await readState($, contextMapA),
+    await readState($, agentsA),
+    (await readState($, toolResultsA)) ?? NO_RESULTS,
+    await readState($, keepA),
   ]
   const now = await $.clock.now()
   const ttl = await ttlNow($)
@@ -668,14 +738,14 @@ async function refreshMeasure($: EngineInterface) {
     return
   }
   const now = await $.clock.now()
-  if ((await read($, measureA)) === null) {
+  if ((await readState($, measureA)) === null) {
     // No first reading yet (it failed at start): take the full one now.
     await measureNow($)
   }
   // rateLimits is "empty when none has a reading" (types): an empty list keeps the last limits and
   // their window starts instead of wiping them mid-turn.
   const hasLimits = usage.rateLimits.length > 0
-  await update($, measureA, m =>
+  await updateState($, measureA, m =>
     m === null
       ? m
       : {
@@ -695,7 +765,7 @@ async function refreshMeasure($: EngineInterface) {
 // The level reached so far, set without a toast: after a reload in a running session (its state
 // survives, interface › Keep state) and after /clear, /resume, /branch, so no warning repeats.
 async function settleBudget($: EngineInterface) {
-  const usd = (await read($, measureA))?.usd ?? null
+  const usd = (await readState($, measureA))?.usd ?? null
   budgetWarned = budget <= 0 || usd === null ? 0 : budgetLevel(usd, budget)
 }
 
@@ -726,7 +796,7 @@ async function checkWarnings($: EngineInterface) {
 async function checkLimits($: EngineInterface, quiet = false): Promise<string[]> {
   const lines: string[] = []
   if (!isInteractive) return lines
-  const measure = await read($, measureA)
+  const measure = await readState($, measureA)
   const now = await $.clock.now()
   for (const l of measure?.limits ?? []) {
     if (l.percentUsed < LIMIT_NOTE_PCT || l.resetsAt === undefined) continue
@@ -761,7 +831,7 @@ function startConversation(usd: number | null, from: 'start' | 'resume' | 'fork'
 // is left out when that start is not known (a reload mid-conversation) or the reading went back.
 async function conversationSummary($: EngineInterface): Promise<string | null> {
   if (convo.steps === 0) return null
-  const measure = await read($, measureA)
+  const measure = await readState($, measureA)
   let usd: number | null = null
   if (convoUsdBase !== null) {
     const now = (await $.session.usage()).cost?.usd ?? null
@@ -783,7 +853,7 @@ async function conversationSummary($: EngineInterface): Promise<string | null> {
 async function checkBudget($: EngineInterface): Promise<string | null> {
   // Only where a person reads it: no toast under -p or the SDK.
   if (budget <= 0 || !isInteractive) return null
-  const measure = await read($, measureA)
+  const measure = await readState($, measureA)
   const usd = measure?.usd ?? null
   if (usd === null) return null
   const level = budgetLevel(usd, budget)
@@ -815,7 +885,7 @@ async function paceRedraws($: EngineInterface) {
 async function paceRedrawsOnce($: EngineInterface) {
   const now = await $.clock.now()
   const ttl = await ttlNow($)
-  const status = cacheStatus(await read($, cacheA), now, ttl.ms)
+  const status = cacheStatus(await readState($, cacheA), now, ttl.ms)
   const isLast = status.kind === 'warm' && status.remaining <= ttl.ms * PING_SHARE
   const isBeating = heartbeat !== null && heartbeat.until > now
   // A refused period ends the interval (types: $.clock.every): a timer without a beat for over two
@@ -862,12 +932,12 @@ async function turnsNow($: EngineInterface): Promise<number | null> {
 }
 
 async function noteHistoryStart($: EngineInterface) {
-  historySince = promptBase !== null && promptBase > 0 && (await read($, stepsA)).length === 0 ? await $.clock.now() : null
+  historySince = promptBase !== null && promptBase > 0 && (await readState($, stepsA)).length === 0 ? await $.clock.now() : null
 }
 
 async function resetCache($: EngineInterface) {
-  await update($, cacheA, () => null)
-  await update($, measureA, m => (m === null ? m : { ...m, percent: null, tokens: null }))
+  await updateState($, cacheA, () => null)
+  await updateState($, measureA, m => (m === null ? m : { ...m, percent: null, tokens: null }))
 }
 
 async function compactNow($: EngineInterface) {
@@ -883,7 +953,7 @@ async function compactNow($: EngineInterface) {
     // that hook resets – the countdown and the tool-result tally.
     await resetCache($)
     const at = await $.clock.now()
-    await update($, toolResultsA, () => ({ ...NO_RESULTS, since: at }))
+    await updateState($, toolResultsA, () => ({ ...NO_RESULTS, since: at }))
   } catch (error) {
     $.ui.toast(`Compact is not possible right now: ${error instanceof Error ? error.message : String(error)}`)
   }
@@ -892,9 +962,9 @@ async function compactNow($: EngineInterface) {
 // A hard stop – the TTL fell under an hour, a ping got no answer or missed the cache: keepwarm is off,
 // /keepwarm auto too (pinging on would spend for nothing).
 async function hardStop($: EngineInterface, why: string) {
-  const wasAuto = (await read($, keepA)).auto !== null
+  const wasAuto = (await readState($, keepA)).auto !== null
   autoMs = null
-  await update($, keepA, k => ({ ...k, until: null, auto: null }))
+  await updateState($, keepA, k => ({ ...k, until: null, auto: null }))
   const text = `Keepwarm${wasAuto ? ' auto' : ''} off: ${why}`
   $.ui.toast(text)
   if (wasAuto) autoNote = text
@@ -908,10 +978,10 @@ async function rearmAuto($: EngineInterface, isOwnPrompt = false) {
   // made by the mod's own code, a timer's included, skips its hooks (reference › next.error, re-entry).
   // The guard stays as a precaution; a prompt the person typed is never the ping.
   if (isPinging && !isOwnPrompt) return
-  const keep = await read($, keepA)
+  const keep = await readState($, keepA)
   if (keep.auto === null) return
   const now = await $.clock.now()
-  await update($, keepA, k => (k.auto === null ? k : { ...k, until: now + k.auto, pausePings: 0 }))
+  await updateState($, keepA, k => (k.auto === null ? k : { ...k, until: now + k.auto, pausePings: 0 }))
 }
 
 // Switches /keepwarm auto on for this session; the answer says what it does and costs.
@@ -923,9 +993,9 @@ async function startAuto($: EngineInterface, ms: number): Promise<string> {
     return `With a ${ttl.label} TTL (${ttl.source}) keepwarm is not worth it: a ping every few minutes. Not started.`
   }
   const now = await $.clock.now()
-  const isWarm = cacheStatus(await read($, cacheA), now, ttl.ms).kind === 'warm'
+  const isWarm = cacheStatus(await readState($, cacheA), now, ttl.ms).kind === 'warm'
   autoMs = ms
-  await update($, keepA, () => ({ until: isWarm ? now + ms : null, pings: 0, readTokens: 0, lastPingAt: null, auto: ms, pausePings: 0 }))
+  await updateState($, keepA, () => ({ until: isWarm ? now + ms : null, pings: 0, readTokens: 0, lastPingAt: null, auto: ms, pausePings: 0 }))
   const lead = Math.round((ttl.ms * PING_SHARE) / 60_000)
 
   return (
@@ -946,11 +1016,11 @@ async function startKeepWarm($: EngineInterface, ms: number): Promise<string> {
   if (ttl.ms < HOUR) {
     return `With a ${ttl.label} TTL (${ttl.source}) keepwarm is not worth it: a ping every few minutes. Not started.`
   }
-  if (cacheStatus(await read($, cacheA), now, ttl.ms).kind !== 'warm') {
+  if (cacheStatus(await readState($, cacheA), now, ttl.ms).kind !== 'warm') {
     return 'No warm cache – start keepwarm after the next answer.'
   }
   autoMs = null
-  await update($, keepA, () => ({ until: now + ms, pings: 0, readTokens: 0, lastPingAt: null, auto: null, pausePings: 0 }))
+  await updateState($, keepA, () => ({ until: now + ms, pings: 0, readTokens: 0, lastPingAt: null, auto: null, pausePings: 0 }))
 
   return (
     `Keepwarm until ${hhmm(now + ms)}, at most ${MAX_PINGS} pings: one whenever at most ` +
@@ -960,9 +1030,9 @@ async function startKeepWarm($: EngineInterface, ms: number): Promise<string> {
 }
 
 async function stopKeepWarm($: EngineInterface): Promise<string> {
-  const keep = await read($, keepA)
+  const keep = await readState($, keepA)
   autoMs = null
-  await update($, keepA, k => ({ ...k, until: null, auto: null }))
+  await updateState($, keepA, k => ({ ...k, until: null, auto: null }))
 
   return `Keepwarm${keep.auto !== null ? ' auto' : ''} off (${keep.pings} pings, ${short(keep.readTokens)} tokens read from the cache).`
 }
@@ -971,7 +1041,7 @@ async function stopKeepWarm($: EngineInterface): Promise<string> {
 // /keepwarm prints the full explanation into the transcript.
 async function pressKeepWarm($: EngineInterface, ms: number | null) {
   const text = ms === null ? await stopKeepWarm($) : await startKeepWarm($, ms)
-  const keep = await read($, keepA)
+  const keep = await readState($, keepA)
   const ttl = await ttlNow($)
   const short =
     ms !== null && keep.until !== null
@@ -1052,7 +1122,7 @@ async function applyKeepwarmOption($: EngineInterface) {
     isKeepwarmOn = isOn
     if (isOn) await registerKeepwarm($)
     else {
-      const keep = await read($, keepA)
+      const keep = await readState($, keepA)
       const text = await stopKeepWarm($)
       if (keep.until !== null || keep.auto !== null) $.ui.toast(text)
     }
@@ -1140,16 +1210,16 @@ export const register: Register = (on, options) => {
     // First: everything below that only speaks where a person reads it (checkLimits) asks this.
     isInteractive = e.isInteractive
     // State written before 0.12 has no auto fields: repaired before anything below reads them (read as off).
-    const kept = await read($, keepA)
+    const kept = await readState($, keepA)
     if (kept.auto === undefined || kept.pausePings === undefined) {
-      await update($, keepA, k => ({ ...k, auto: k.auto ?? null, pausePings: k.pausePings ?? 0 }))
+      await updateState($, keepA, k => ({ ...k, auto: k.auto ?? null, pausePings: k.pausePings ?? 0 }))
     }
     autoMs = kept.auto ?? null
     // State written before 0.13 has no agent time: counted from now, and the pane says since when.
-    const totalsNow: Totals = await read($, totalsA)
-    if (totalsNow.busyMs === undefined && (await read($, stepsA)).length > 0) {
+    const totalsNow: Totals = await readState($, totalsA)
+    if (totalsNow.busyMs === undefined && (await readState($, stepsA)).length > 0) {
       const since = await $.clock.now()
-      await update($, totalsA, t => ({ ...t, busyMs: 0, busyTurns: 0, busySince: since }))
+      await updateState($, totalsA, t => ({ ...t, busyMs: 0, busyTurns: 0, busySince: since }))
     }
     await loadTtlConfig($)
     await measureNow($)
@@ -1159,15 +1229,15 @@ export const register: Register = (on, options) => {
     // session.start is the first event of every load: a fresh session warns from 0; a reload in a running
     // one (requests already counted, state kept) takes the level reached without a toast.
     budgetWarned = 0
-    if ((await read($, stepsA)).length > 0) {
+    if ((await readState($, stepsA)).length > 0) {
       await settleBudget($)
       await checkLimits($, true)
       // A reload mid-conversation: the session state still holds its figures, but not its starting cost.
-      const t: Totals = await read($, totalsA)
+      const t: Totals = await readState($, totalsA)
       convo = { steps: t.mainSteps, main: t.main, coldCount: t.coldCount, coldWritten: t.coldWritten }
       convoUsdBase = null
     } else {
-      startConversation((await read($, measureA))?.usd ?? null, 'start')
+      startConversation((await readState($, measureA))?.usd ?? null, 'start')
     }
     // Hooks also run under -p and the SDK, where nothing draws (overview § Where mods run).
     if (e.isInteractive) {
@@ -1188,7 +1258,7 @@ export const register: Register = (on, options) => {
     // Option keepwarm off: the two commands stay unregistered, and a keepwarm a reload left running stops.
     if (isKeepwarmOn) await registerKeepwarm($)
     else {
-      const keep = await read($, keepA)
+      const keep = await readState($, keepA)
       if (keep.until !== null || keep.auto !== null) await stopKeepWarm($)
     }
 
@@ -1228,9 +1298,9 @@ export const register: Register = (on, options) => {
     // /keepwarm auto was switched on for the session: on again, waiting for the next answer.
     if (autoMs !== null && isInteractive) {
       const ms = autoMs
-      await update($, keepA, k => ({ ...k, until: null, auto: ms, pausePings: 0 }))
+      await updateState($, keepA, k => ({ ...k, until: null, auto: ms, pausePings: 0 }))
     }
-    startConversation((await read($, measureA))?.usd ?? null, e.source === 'resume' || e.source === 'fork' ? e.source : 'start')
+    startConversation((await readState($, measureA))?.usd ?? null, e.source === 'resume' || e.source === 'fork' ? e.source : 'start')
     if (e.source === 'resume' || e.source === 'fork') lastResumeAt = await $.clock.now()
     if ((e.source === 'resume' || e.source === 'fork') && e.seconds_since_last_response !== undefined) {
       if (e.prompt_cache_likely_expired !== undefined) await recordCheck($, !e.prompt_cache_likely_expired, 'resume')
@@ -1245,7 +1315,7 @@ export const register: Register = (on, options) => {
         coldReason: e.prompt_cache_likely_expired === true ? 'resume' : null,
         idleBeforeMs: e.seconds_since_last_response * 1000,
       }
-      await update($, cacheA, () => cache)
+      await updateState($, cacheA, () => cache)
     }
 
     return next(e)
@@ -1270,7 +1340,7 @@ export const register: Register = (on, options) => {
     try {
       startedAt = await $.clock.now()
       // Was the main cache already expired when this request started? (read before the request)
-      before = isMain ? await read($, cacheA) : null
+      before = isMain ? await readState($, cacheA) : null
       wasCold = before !== null && cacheStatus(before, startedAt, (await ttlNow($)).ms).kind === 'expired'
       if (isMain) {
         // At the moment the request goes out: a model or effort that splits a warm cache. /effort and
@@ -1287,7 +1357,7 @@ export const register: Register = (on, options) => {
       result = yield* next(e)
       // The cache's new start, before the counter below drops: a tick in between would otherwise read the
       // old start and ping a cache this request just touched. Rewritten in full further down.
-      if (isMain && result.usage !== null) await update($, cacheA, c => (c === null ? c : { ...c, lastAt: startedAt }))
+      if (isMain && result.usage !== null) await updateState($, cacheA, c => (c === null ? c : { ...c, lastAt: startedAt }))
     } finally {
       if (isMain) mainRequests = Math.max(0, mainRequests - 1)
     }
@@ -1300,7 +1370,7 @@ export const register: Register = (on, options) => {
         output: usage.output_tokens,
       }
       if (e.agentId !== undefined) {
-        await update($, totalsA, t => ({ ...t, sub: add(t.sub, u), subSteps: t.subSteps + 1 }))
+        await updateState($, totalsA, t => ({ ...t, sub: add(t.sub, u), subSteps: t.subSteps + 1 }))
         await countAgent($, e.agentId, u, usage.model)
       } else {
         // Cold by the clock AND by the counts (more written than read), so a wrong TTL assumption
@@ -1313,8 +1383,8 @@ export const register: Register = (on, options) => {
           // The café brews for BREW_MS; one redraw then, not the next 15-second tick.
           if (animations) $.clock.after(BREW_MS + 50, () => $.ui.invalidate('ui.render'))
         }
-        await update($, stepsA, list => [...list, { ...u, at: startedAt, model: usage.model, ...(kind ? { kind } : {}) }].slice(-STEPS_KEPT))
-        await update($, totalsA, t => ({ ...t, main: add(t.main, u), mainSteps: t.mainSteps + 1 }))
+        await updateState($, stepsA, list => [...list, { ...u, at: startedAt, model: usage.model, ...(kind ? { kind } : {}) }].slice(-STEPS_KEPT))
+        await updateState($, totalsA, t => ({ ...t, main: add(t.main, u), mainSteps: t.mainSteps + 1 }))
         convo = { ...convo, steps: convo.steps + 1, main: add(convo.main, u) }
         await rearmAuto($)
         // A warm cache re-written anyway: counted with the pause before it and its most likely cause, in
@@ -1322,13 +1392,13 @@ export const register: Register = (on, options) => {
         if (isUnexpectedWrite(wasCold, before !== null && before.lastAt > 0, u)) {
           const lastIdleMs = before === null ? null : Math.max(0, startedAt - before.lastAt)
           const lastCause = await explainBreak($, before, startedAt, prevMain, e.model, e.effort, change)
-          await update($, healthA, health => {
+          await updateState($, healthA, health => {
             const prev = health.unexpected ?? { count: 0, written: 0, lastAt: null, lastIdleMs: null }
 
             return { ...health, unexpected: { count: prev.count + 1, written: prev.written + u.write, lastAt: startedAt, lastIdleMs, lastCause } }
           })
         }
-        await update($, cacheA, () => ({
+        await updateState($, cacheA, () => ({
           lastAt: startedAt,
           hitPct: hitPct(u),
           contextTokens: u.input + u.read + u.write + u.output,
@@ -1340,10 +1410,10 @@ export const register: Register = (on, options) => {
           const cause: ColdWrite['cause'] = before.lastAt > 0 ? 'pause' : before.coldReason ?? 'model'
           const idleMs = cause === 'pause' ? startedAt - before.lastAt : before.idleBeforeMs
           const cold: ColdWrite = { at: startedAt, written: u.write, cause, idleMs }
-          await update($, coldA, list => [...list, cold].slice(-20))
-          await update($, totalsA, t => ({ ...t, coldCount: t.coldCount + 1, coldWritten: t.coldWritten + u.write }))
+          await updateState($, coldA, list => [...list, cold].slice(-20))
+          await updateState($, totalsA, t => ({ ...t, coldCount: t.coldCount + 1, coldWritten: t.coldWritten + u.write }))
           convo = { ...convo, coldCount: convo.coldCount + 1, coldWritten: convo.coldWritten + u.write }
-          const keep = await read($, keepA)
+          const keep = await readState($, keepA)
           // A hint, not an action: switching keepwarm on by itself would spend quota unasked.
           // Only after a pause in this session: after a model switch or a resume, keepwarm could not have helped.
           // With /keepwarm auto on, this request has just moved its window (rearmAuto above), so no tip.
@@ -1365,7 +1435,7 @@ export const register: Register = (on, options) => {
         ms: t.endedAt === undefined ? null : Math.max(0, t.endedAt - t.startedAt),
       }))
       if (!isNormalStop(stop) || calls.length > 0) {
-        await update($, healthA, prev => {
+        await updateState($, healthA, prev => {
           const serverTools = { ...prev.serverTools }
           for (const c of calls) {
             const sum = serverTools[c.name] ?? { count: 0, ms: 0 }
@@ -1392,7 +1462,7 @@ export const register: Register = (on, options) => {
   // A turn ended on an error (settings hook event StopFailure, observed only): counted by kind,
   // the main conversation and subagents apart (agent_id is set for a subagent).
   on('classic.StopFailure', async ($, e, next) => {
-    await update($, healthA, prev =>
+    await updateState($, healthA, prev =>
       e.agent_id === undefined ? { ...prev, errors: bump(prev.errors, e.error) } : { ...prev, subErrors: bump(prev.subErrors, e.error) },
     )
 
@@ -1430,7 +1500,7 @@ export const register: Register = (on, options) => {
     // hooks ('re-entry', reference › The hook function, next.error).
     if (isMain) {
       const ms = Number.isFinite(e.durationMs) ? Math.max(0, e.durationMs) : 0
-      await update($, totalsA, t => ({ ...t, busyMs: (t.busyMs ?? 0) + ms, busyTurns: (t.busyTurns ?? 0) + 1 }))
+      await updateState($, totalsA, t => ({ ...t, busyMs: (t.busyMs ?? 0) + ms, busyTurns: (t.busyTurns ?? 0) + 1 }))
     }
     const open = openTurns[e.turnId]
     const { [e.turnId]: _done, ...rest } = openTurns
@@ -1453,7 +1523,7 @@ export const register: Register = (on, options) => {
       output: e.usage.output_tokens,
     }
 
-    const line = turnLine(u, open.requests, usd, isPlan(await read($, measureA)))
+    const line = turnLine(u, open.requests, usd, isPlan(await readState($, measureA)))
     // A mod earlier in the chain may already have put its own line there: keep it, add this one.
     const theirs = result.text === e.answer || result.text === '' ? '' : `${result.text}\n`
 
@@ -1467,15 +1537,15 @@ export const register: Register = (on, options) => {
   on('tool.call', async ($, e, next) => {
     const result = await next(e)
     if ('deny' in result && result.deny) return result
-    if (e.tool.startsWith('mcp__')) await update($, healthA, health => ({ ...health, toolCalls: bump(health.toolCalls ?? {}, e.tool) }))
+    if (e.tool.startsWith('mcp__')) await updateState($, healthA, health => ({ ...health, toolCalls: bump(health.toolCalls ?? {}, e.tool) }))
     if (e.agentId === undefined && typeof result.text === 'string') {
       const tokens = estimateTokens(result.text)
       const label = toolLabel(e.tool, e)
       const at = await $.clock.now()
-      await update($, toolResultsA, prev => addToolResult(prev ?? NO_RESULTS, e.tool, label, tokens, at))
+      await updateState($, toolResultsA, prev => addToolResult(prev ?? NO_RESULTS, e.tool, label, tokens, at))
       // One large result is worth a word while it can still be acted on (compact, or read less next time).
       // At most one such toast per HOG_GAP_MS: ten large reads in a row are one word, not ten.
-      if (isInteractive && isContextHog(tokens, (await read($, measureA))?.window ?? 0) && at - lastHogAt >= HOG_GAP_MS) {
+      if (isInteractive && isContextHog(tokens, (await readState($, measureA))?.window ?? 0) && at - lastHogAt >= HOG_GAP_MS) {
         lastHogAt = at
         $.ui.toast(hogNote(label, e.tool, tokens), { timeoutMs: 10_000 })
       }
@@ -1490,7 +1560,7 @@ export const register: Register = (on, options) => {
   // and a slow hook should not delay it, so only state reads and the clock.
   on('classic.PreModelSwitch', async ($, e, next) => {
     if (isInteractive && e.prompt_cache_warm && e.from_model !== e.to_model && e.context_tokens >= COLD_MIN) {
-      const status = cacheStatus(await read($, cacheA), await $.clock.now(), (await ttlNow($)).ms)
+      const status = cacheStatus(await readState($, cacheA), await $.clock.now(), (await ttlNow($)).ms)
       const note = switchNote(e.context_tokens, e.estimated_cache_write_usd, e.pricing !== 'default', status.kind === 'warm' ? status.remaining : null)
       $.ui.toast(note, { timeoutMs: 12_000 })
     }
@@ -1501,7 +1571,7 @@ export const register: Register = (on, options) => {
   // After each main-thread turn: context fill, rate limits, cost.
   on('session.measure', async ($, e, next) => {
     const result = await next(e)
-    const before = await read($, measureA)
+    const before = await readState($, measureA)
     // A summary reading after each turn: Claude Code estimates it locally and sends no request
     // (types: SessionUsageArgs). It gives the auto-compact point, the context map and the start time.
     let auto: { pct: number | null; isOff: boolean; isKnown: boolean } | null = null
@@ -1518,7 +1588,7 @@ export const register: Register = (on, options) => {
     }
     prompts = await turnsNow($)
     const now = await $.clock.now()
-    await update($, measureA, m => {
+    await updateState($, measureA, m => {
       const tokens = e.context.tokens ?? null
       const history =
         e.changed.includes('context') && tokens !== null ? [...(m?.history ?? []), tokens].slice(-12) : m?.history ?? []
@@ -1551,7 +1621,7 @@ export const register: Register = (on, options) => {
       await resetCache($)
       // The summary replaces the tool results: the tally starts again.
       const at = await $.clock.now()
-      await update($, toolResultsA, () => ({ ...NO_RESULTS, since: at }))
+      await updateState($, toolResultsA, () => ({ ...NO_RESULTS, since: at }))
     }
 
     return result
@@ -1561,7 +1631,7 @@ export const register: Register = (on, options) => {
   on('classic.PostModelSwitch', async ($, e, next) => {
     // Before the cache is set cold below: what Claude Code and Cache Meter each thought of it.
     await recordCheck($, e.prompt_cache_warm, e.source === 'resume' ? 'resume' : 'model')
-    await update($, ttlA, () => e.cache_ttl)
+    await updateState($, ttlA, () => e.cache_ttl)
     if (e.source !== 'resume' && e.from_model !== e.to_model) {
       const cold: CacheInfo = {
         lastAt: 0,
@@ -1571,8 +1641,8 @@ export const register: Register = (on, options) => {
         coldReason: 'model',
         idleBeforeMs: null,
       }
-      await update($, cacheA, () => cold)
-      await update($, measureA, m => (m === null ? m : { ...m, autoCompactWindow: 0 }))
+      await updateState($, cacheA, () => cold)
+      await updateState($, measureA, m => (m === null ? m : { ...m, autoCompactWindow: 0 }))
     }
 
     return next(e)
@@ -1716,9 +1786,9 @@ export const register: Register = (on, options) => {
     const theirs = await next(e)
     if (e.viewport?.isFullscreen === true) isFullscreenSeen = true
     if (e.props.hasSurvey) return theirs
-    const measure = await read($, measureA)
-    const cache = await read($, cacheA)
-    const keep = await read($, keepA)
+    const measure = await readState($, measureA)
+    const cache = await readState($, cacheA)
+    const keep = await readState($, keepA)
     const ttl = await ttlNow($)
     const now = await $.clock.now()
     const status = cacheStatus(cache, now, ttl.ms)
@@ -1882,16 +1952,16 @@ export const register: Register = (on, options) => {
     // Written as h('Client', …) with its module as one fixed string, the form the directory reads off the
     // source to know which file loads there.
     const hasClient = e.surface === 'terminal' || e.surface === 'desktop'
-    const steps = await read($, stepsA)
-    const totals: Totals = await read($, totalsA)
-    const measure = await read($, measureA)
-    const cache = await read($, cacheA)
-    const keep: KeepWarm = await read($, keepA)
-    const colds = await read($, coldA)
-    const map = await read($, contextMapA)
-    const health: Health = await read($, healthA)
-    const agents = await read($, agentsA)
-    const results: ToolResults = (await read($, toolResultsA)) ?? NO_RESULTS
+    const steps = await readState($, stepsA)
+    const totals: Totals = await readState($, totalsA)
+    const measure = await readState($, measureA)
+    const cache = await readState($, cacheA)
+    const keep: KeepWarm = await readState($, keepA)
+    const colds = await readState($, coldA)
+    const map = await readState($, contextMapA)
+    const health: Health = await readState($, healthA)
+    const agents = await readState($, agentsA)
+    const results: ToolResults = (await readState($, toolResultsA)) ?? NO_RESULTS
     const ttl = await ttlNow($)
     const now = await $.clock.now()
     const status = cacheStatus(cache, now, ttl.ms)
@@ -2660,7 +2730,7 @@ export const register: Register = (on, options) => {
     const lastCheck = health.checks.last
     const unexpected = health.unexpected ?? { count: 0, written: 0, lastAt: null, lastIdleMs: null }
     const notice = health.notice ?? { sent: 0, lastReason: null }
-    const subagentTtl = (await read($, ttlConfigA)).enable1h ? HOUR : FIVE_MIN
+    const subagentTtl = (await readState($, ttlConfigA)).enable1h ? HOUR : FIVE_MIN
     const agentRows = Object.values(agents)
       .sort((a, b) => b.input + b.read + b.write + b.output - (a.input + a.read + a.write + a.output))
       .slice(0, 5)

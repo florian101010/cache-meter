@@ -11,6 +11,9 @@ Passes `claude plugin validate --strict` again on Claude Code 2.1.341, whose typ
 - **Tests:** the band's props carry `isCollapsed`, new and required in 2.1.341.
 
 ### Changed
+- **For Anthropic's plugin directory**, which refused 0.13.1:
+  - The mod's state is read and written through two helpers of its own on `$.state.get` and `$.state.set`, each with a literal key, instead of claude-code's `read` and `update`. The directory follows `$` only into functions declared in the same file (its finding on `hooks/register.tsx`). Same behaviour: an unwritten key answers its initial value, and a write retries when another write came in between.
+  - The README's hook table says outright that the `turn.step` hook changes nothing in the request or in Claude's reply, adds, changes or removes no tool call and takes no permission decision.
 - CI pinned to Claude Code 2.1.341 (tested with it: `validate --strict`, `tsc -p .`, 220 tests, the smoke test).
 
 ## [0.13.1] – 2026-11-02
