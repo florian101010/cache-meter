@@ -64,6 +64,8 @@ Workflow: branch → read the docs above → change → tests (for a new safegua
 
 Code conventions enforced by `validate`: helpers that take `$` are top-level functions; `$` calls are written in full (`$.noun.method(...)`); `$.state` keys are declared in `plugin/types/index.d.ts`; `$.env.get` names are string literals. Pure logic goes in `plugin/hooks/lib.ts` so tests can call it directly.
 
+State convention, for Anthropic's directory (it follows `$` only into functions declared in the same file): `register.tsx` does not import claude-code's `read`/`update`. Atoms are read and written with its own `readState($, atom)` and `updateState($, atom, fn)`, which go through `getState`/`setState`, one `case` per atom with a literal reference (`validate` requires literal keys at `$.state.get`/`$.state.set`). A new atom needs a `*_REF` constant and a `case` in **both** switches, or it throws at runtime.
+
 ## Map
 
 | Path | What |
