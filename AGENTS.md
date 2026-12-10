@@ -14,7 +14,7 @@ Guide for AI coding agents (Claude Code, Codex, Cursor, …) that were given thi
 - docked beside the chat, animates a small **café** under the request chart (a barista and a cup acting out the cache) and flashes the countdown at each new minute – option `animations`, `on` by default; the animation file gets only the cache's state word.
 - shows a hint after a cold rewrite. It never rewrites or drops prompts, never approves tool calls, writes no files, makes no network calls of its own – only the keepwarm pings and, on a press, the Context tab's exact count and the Compact button's `/compact`.
 
-Version and requirements: `.claude-plugin/plugin.json` (`version`), Claude Code ≥ 2.1.295 (terminal or Desktop Code tab; the pane's buttons carry styled text, drawn from 2.1.295), tested with 2.1.316. In the VS Code extension (≥ 2.1.299) the pane draws, the band does not. With managed settings or a Team/Enterprise `/login` the built-in guard skips its hooks on `classic.*` events and `session.compact` (README › Requirements).
+Version and requirements: `.claude-plugin/plugin.json` (`version`), Claude Code ≥ 2.1.295 (terminal or Desktop Code tab; the pane's buttons carry styled text, drawn from 2.1.295), tested with 2.1.341. In the VS Code extension (≥ 2.1.299) the pane draws, the band does not. With managed settings or a Team/Enterprise `/login` the built-in guard skips its hooks on `classic.*` events and `session.compact` (README › Requirements).
 
 ## Install it for a user
 

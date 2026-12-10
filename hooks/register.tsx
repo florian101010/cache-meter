@@ -1873,7 +1873,9 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const elements = $.ui.resolve(e)
     const { Box, Button, Text } = elements
-    seat = e.props.placement
+    // Since 2.1.341 also `full` and, on the desktop app, `widget`: "Treat any other value as dock" (types:
+    // Pane.placement). Only `inline` sits above the prompt, which is all `seat` is asked for.
+    seat = e.props.placement === 'inline' ? 'inline' : 'dock'
     // Raster (colored cells) is drawn by the terminal only (reference › Elements); elsewhere text.
     const Raster = 'Raster' in elements ? elements.Raster : null
     // Client (a surface module's region) is drawn by the terminal and the Desktop app (reference › Elements).

@@ -2,6 +2,17 @@
 
 All notable changes to Cache Meter, a Claude Code mod. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.2] – 2026-12-10
+
+Passes `claude plugin validate --strict` again on Claude Code 2.1.341, whose type check failed 0.13.1. Requires Claude Code 2.1.295 or later.
+
+### Fixed
+- **The pane's seat:** 2.1.341 adds the seats `full` (a pane opened with `placement: "full"`) and, on the desktop app, `widget`; the types say to treat any seat but those known as `dock`. Cache Meter now does, so only `inline` counts as above the prompt – no change you would notice, since it never asks for either seat.
+- **Tests:** the band's props carry `isCollapsed`, new and required in 2.1.341.
+
+### Changed
+- CI pinned to Claude Code 2.1.341 (tested with it: `validate --strict`, `tsc -p .`, 220 tests, the smoke test).
+
 ## [0.13.1] – 2026-11-02
 
 Nothing cut off in a narrow pane. Requires Claude Code 2.1.295 or later.
@@ -348,6 +359,7 @@ Changes for Anthropic's plugin directory, whose validation blocked 0.5.1.
 - Pane `/tokens`: per-request token history, totals, plan limits, cost.
 - `/keepwarm`.
 
+[0.13.2]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.13.1...cache-meter--v0.13.2
 [0.13.1]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.13.0...cache-meter--v0.13.1
 [0.13.0]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.12.3...cache-meter--v0.13.0
 [0.12.3]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.12.2...cache-meter--v0.12.3
