@@ -1385,7 +1385,7 @@ test('tool labels: path or program name, never arguments', async () => {
   expect(toolLabel('Bash', { command: 'TOKEN="abc def" curl x' })).toBe('Bash curl')
   expect(toolLabel('Bash', { command: "TOKEN='abc def' API=x npm test" })).toBe('Bash npm')
   expect(toolLabel('Bash', { command: 'TOKEN="abc def ghi' })).toBe('Bash')
-  expect(toolLabel('Bash', { command: '$SECRET_CMD --flag' })).toBe('Bash')
+  expect(toolLabel('Bash', { command: '$MY_CMD --flag' })).toBe('Bash')
   // From the privacy audit: substitutions, separators and options never reach the label.
   for (const command of [
     'X=$(cat notes.txt) make',
