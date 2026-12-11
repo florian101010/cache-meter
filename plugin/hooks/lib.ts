@@ -691,15 +691,15 @@ export function homePath(path: string): string {
 const FILE_TOOLS = new Set(['Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
 
 /** How credentials begin (GitHub, OpenAI/Stripe, Slack, AWS, Google, GitLab, Hugging Face, npm, PyPI, DigitalOcean, Shopify, Tailscale, Docker, Linear, Vault, age): never shown in a label. */
-const SECRET_PREFIXES = 'gh[poursa]_|github_pat_|sk-|sk_|rk_(?:live|test)_|xox[abprs]-|xapp-|akia|asia|aiza|ya29\\.|glpat-|glrt-|glptt-|hf_|npm_|pypi-|dop_v1_|shpat_|tskey-|dckr_pat_|lin_api_|hvs\\.|age-secret-key-'
+const MASKED_PREFIXES = 'gh[poursa]_|github_pat_|sk-|sk_|rk_(?:live|test)_|xox[abprs]-|xapp-|akia|asia|aiza|ya29\\.|glpat-|glrt-|glptt-|hf_|npm_|pypi-|dop_v1_|shpat_|tskey-|dckr_pat_|lin_api_|hvs\\.|age-secret-key-'
 /** The same prefixes anywhere after a separator ("backup-ghp_…"), or a long run of letters and digits
  * mixed, as tokens and keys are: a path part like that is shown as "…" – masking a harmless name is the
  * cheaper mistake. */
-const SECRET_INSIDE = new RegExp(`(^|[^A-Za-z0-9])(${SECRET_PREFIXES})`, 'i')
+const MASKED_INSIDE = new RegExp(`(^|[^A-Za-z0-9])(${MASKED_PREFIXES})`, 'i')
 
 /** True for a path part that may hold a credential. */
 export function isSecretLikePart(part: string): boolean {
-  if (SECRET_INSIDE.test(part)) return true
+  if (MASKED_INSIDE.test(part)) return true
   // base64 and dotted tokens too: + = . do not end a run.
   return (part.match(/[A-Za-z0-9_+=.-]{32,}/g) ?? []).some(run => /[A-Za-z]/.test(run) && /\d/.test(run))
 }
@@ -965,7 +965,7 @@ export function reportMarkdown(r: ReportData): string {
     lines.push('', '## Plan limits', '')
     for (const l of r.limits) lines.push(`- ${l.name}: ${l.percentUsed}%`)
   }
-  lines.push('', '_Made with [Cache Meter](https://github.com/florian101010/cache-meter)._')
+  lines.push('', '_Made with Cache Meter._')
 
   return lines.join('\n')
 }

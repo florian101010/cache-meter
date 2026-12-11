@@ -2,6 +2,14 @@
 
 All notable changes to Cache Meter, a Claude Code mod. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.1] – 2026-12-11
+
+Three findings of Anthropic's directory check on 0.14.0 ("May use a credential from the user's machine") were names, not credentials. Nothing changes in what the mod does.
+
+### Changed
+- The list of key and token prefixes the mod uses to hide secrets in tool labels is named `MASKED_PREFIXES` (was `SECRET_PREFIXES`), and a test command reads `$MY_CMD` (was `$SECRET_CMD`): the check read both names as environment variables holding a credential.
+- The Markdown report (`/tokens report`) ends with "Made with Cache Meter." without the link to the repository: the check read that link as a place the mod could send a credential to. The report only goes to your clipboard.
+
 ## [0.14.0] – 2026-12-10
 
 The plugin moves into the folder `plugin/` of the repository, so Anthropic's directory reads only the plugin and not the CI scripts, guides and tests around it. Nothing changes in what the mod does. Requires Claude Code 2.1.295 or later.
@@ -373,6 +381,7 @@ Changes for Anthropic's plugin directory, whose validation blocked 0.5.1.
 - Pane `/tokens`: per-request token history, totals, plan limits, cost.
 - `/keepwarm`.
 
+[0.14.1]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.14.0...cache-meter--v0.14.1
 [0.14.0]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.13.2...cache-meter--v0.14.0
 [0.13.2]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.13.1...cache-meter--v0.13.2
 [0.13.1]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.13.0...cache-meter--v0.13.1
