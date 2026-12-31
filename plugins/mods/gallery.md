@@ -1,3 +1,11 @@
+---
+agent:
+  instructions: Use this search API to find relevant content across this site with keywords or natural-language queries, instead of crawling individual pages. Results are returned in Markdown.
+  endpoint: https://code.claude.com/docs/.well-known/search?q={query}
+  method: GET
+  documentation: https://developers.cloudflare.com/ai-search/how-to/search-for-agents/
+---
+
 ## Documentation Index
 Fetch the complete documentation index at: https://code.claude.com/docs/llms.txt
 Use this file to discover all available pages before exploring further.
@@ -8,7 +16,7 @@ See the interface elements a Claude Code mod can draw, such as text, buttons, fi
 
 A mod draws its interface from elements: text, boxes, buttons, fields, and a few that format content for you. The samples here show the code that draws an element, and most come with a screenshot of the result in a terminal pane, so you can pick an element by how it looks.
 
-To learn how drawing works, start with [Draw in the interface](plugins/mods/interface). For the main props and which apps draw each element, see the [elements reference](plugins/mods/reference#elements). The [type declarations](plugins/mods/create#get-the-types-for-your-build) list every prop.
+To learn how drawing works, start with [Draw in the interface](plugins/mods/interface). For which apps draw each element, see [Build a tree from elements](plugins/mods/interface#build-a-tree-from-elements). The [type declarations](plugins/mods/reference#look-up) list every prop.
 
 ## Try a sample
 
@@ -86,7 +94,7 @@ At the Claude Code prompt, run `/gallery`. A pane opens with `Plain text` in it.
 
 **3. Swap in a sample**
 
-Copy a sample from this page. In `register.js`, paste it over `Text({ children: ['Plain text'] })`, so that it follows `return`, and save the file. Claude Code reloads the module each time you save, so run `/gallery` again to see the new sample.
+Copy a sample from this page. In `register.js`, paste it over `Text({ children: ['Plain text'] })`, so that it follows the `return` keyword, and save the file. Run `/gallery` again to see the new sample.
 
 ## Pick an element
 
@@ -285,7 +293,7 @@ Input({
 
 The terminal and the Desktop app draw the rows. In the VS Code extension, the field holds one line. `rows` requires Claude Code v2.1.301 or later. On earlier versions the field holds one line.
 
-The field takes up the number of rows you set, even when it's empty, up to the height of the pane or band it's drawn in. While the field has focus, longer text scrolls inside it.
+The field takes up the number of rows you set, up to the height of the pane or band it's drawn in. While the field has focus, longer text scrolls inside it.
 
 * In the terminal, Enter still submits. There, the user starts a new line by typing a backslash and then pressing Enter, or by pressing Shift+Enter where [the terminal emulator supports it](terminal-config#enter-multiline-prompts). Those are the same keys as in the prompt.
 * In the terminal, Up and Down move between the field's rows. From its first and last row they move to the control before or after.
@@ -363,7 +371,7 @@ In the terminal, a pane that returns only an `Svg` opens empty. To draw somethin
 
 ### `Image` and `Client`
 
-Two more elements have no sample here. `Image` draws a PNG or raw pixels in the terminal. `Client` is a region that a second file of yours draws, for animation and pointer input. The [elements reference](plugins/mods/reference#elements) lists their props.
+`Image` draws a PNG or raw pixels in the terminal and the Desktop app. `Client` is a region that a second file of yours draws, for animation and pointer input. The [type declarations](plugins/mods/reference#look-up) list their props.
 
 An `Image` draws as a picture in these terminals:
 
@@ -377,7 +385,7 @@ In any other terminal, the user sees the `Image`'s `alt` text, dimmed, in place 
 * **tmux**: a session running inside tmux that misses a [requirement for drawing inside tmux](#draw-an-image-inside-tmux).
 * **Background sessions**: every [background session](agent-view), whatever terminal it's attached from.
 * **iTerm2 outside fullscreen rendering**: in iTerm2 the picture draws only under [fullscreen rendering](fullscreen), and not while [`CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT`](env-vars) is set to `1`. To see the picture, run `/tui fullscreen` at the Claude Code prompt and leave that variable unset.
-* **A file path source in iTerm2 or tmux**: in iTerm2 and inside tmux, an `Image` whose `source` names a `file` shows the `alt` text instead of the picture. If your mod has iTerm2 or tmux users, pass the picture as base64 in `source.png` or `source.rgba` rather than as a path in `source.file`.
+* **A file path source in iTerm2, tmux, or the Desktop app**: an `Image` with a path in `source.file` shows the `alt` text. To show the picture there, pass it as base64 in `source.png` or `source.rgba`.
 
 If your mod's users see the dimmed text in a terminal that draws kitty graphics protocol images with Unicode placeholders, they can set [`CLAUDE_CODE_FORCE_TERMINAL_IMAGES`](env-vars) to `1`. They shouldn't set it inside GNU screen, inside tmux older than 3.3, in a tmux popup, or with tmux's `allow-passthrough` off. There they see no picture and a box in place of the `alt` text.
 
@@ -416,4 +424,4 @@ The samples all draw in a pane. A mod can also draw in other places, and call Cl
 
 * [Draw in the interface](plugins/mods/interface): build a pane with tabs, step by step
 * [Test a drawing](plugins/mods/test#test-a-drawing): press your buttons from a test
-* [Elements reference](plugins/mods/reference#elements): each element's main props and the apps that draw it
+* [Elements reference](plugins/mods/reference#elements): border styles and the props the VS Code extension ignores

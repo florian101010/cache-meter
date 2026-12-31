@@ -1,3 +1,11 @@
+---
+agent:
+  instructions: Use this search API to find relevant content across this site with keywords or natural-language queries, instead of crawling individual pages. Results are returned in Markdown.
+  endpoint: https://code.claude.com/docs/.well-known/search?q={query}
+  method: GET
+  documentation: https://developers.cloudflare.com/ai-search/how-to/search-for-agents/
+---
+
 ## Documentation Index
 Fetch the complete documentation index at: https://code.claude.com/docs/llms.txt
 Use this file to discover all available pages before exploring further.
@@ -6,17 +14,17 @@ Use this file to discover all available pages before exploring further.
 
 Draw panes, a band above the prompt, buttons, and text fields from a Claude Code mod, handle presses and input, and keep state between redraws and sessions.
 
-A mod can draw its own interface in Claude Code and change parts of the interface Claude Code already draws. Each place a mod can draw is called a [render site](plugins/mods/reference#render-sites), such as a pane, the band above the prompt, or the spinner. Claude Code fires the [`ui.render`](plugins/mods/reference#interface) event each time it's about to draw a render site, and your hook for that event returns what to draw there.
+A mod can draw its own interface in Claude Code and change parts of the interface Claude Code already draws. Each place a mod can draw is called a [render site](plugins/mods/reference#render-sites), such as a pane, the band above the prompt, or the spinner. Claude Code fires the [`ui.render`](#pick-where-to-draw) event each time it's about to draw a render site, and your hook for that event returns what to draw there.
 
 This map shows where a mod can draw in a terminal session:
 
-![Map of a Claude Code terminal session in fullscreen rendering. A mod can add a pane as a sidebar on the right, a toast at the top right of the transcript, a log line in the transcript, a band above the prompt, and a status line under the prompt. A mod can redraw messages, tool call rows, and the spinner. The prompt is Claude Code's own.](https://mintcdn.com/claude-code/dgiVO_Od1X1faduV/images/mods-screen-map.svg?fit=max\&auto=format\&n=dgiVO_Od1X1faduV\&q=85\&s=5fda26b6609c62b68c6f9e528c1590ea)
+![Map of a Claude Code terminal session in fullscreen rendering. A mod can add a pane as a sidebar on the right, a toast at the top right of the transcript, a log line in the transcript, a band above the prompt, and a status line under the prompt. A mod can redraw messages, tool call rows, and the spinner. The prompt is Claude Code's own.](https://mintcdn.com/claude-code/gL7ZNMqlDOLl_1GR/images/mods-screen-map.svg?fit=max\&auto=format\&n=gL7ZNMqlDOLl_1GR\&q=85\&s=438ce26d480d03ad19dc153987a97a83)
 
 In a narrower terminal, the pane sits above the prompt instead of beside the transcript.
 
 Build your [first mod](plugins/mods/create) before you start here. Begin with the worked example, which builds a pane with two tabs and a counter, then read the section for each piece you want to change.
 
-To look up one prop or limit, see the [reference](plugins/mods/reference#render-sites).
+To look up one prop or limit, see the [reference](plugins/mods/reference).
 
 ## Build a pane with tabs
 
@@ -157,7 +165,7 @@ export function register(on) {
 
 Each hook also does something the code doesn't make plain:
 
-* **[`session.start`](plugins/mods/reference#session)** also reads the saved count from [`$.store`](#keep-state), a key-value store that persists between sessions.
+* **[`session.start`](plugins/mods/reference#session)** also reads the saved count from [`$.store`](#keep-state), a key-value store that persists between sessions on your machine.
 * **[`command.run`](plugins/mods/api#add-a-command)** only tells Claude Code the pane exists. Opening a pane draws nothing by itself: Claude Code then fires `ui.render` to ask what goes in it.
 * **`ui.render`** returns the element tree, a `Box` that holds other boxes, text, and buttons, and builds it again from `tab` and `count` each time it runs.
 
@@ -175,9 +183,11 @@ To clear the count, have the mod call `$.store.delete('count')`. [Keep state](#k
 
 ## Pick where to draw
 
-A `ui.render` hook runs for every render site unless you narrow it to the one you want to draw in. To choose the render site, pass a filter, called a [matcher](plugins/mods/events#filter-which-events-a-hook-handles), as the second argument to `on`. `{ component: 'Pane' }` runs the hook only for panes. In the hook, `e.component` names the site, `e.surface` says which app is drawing, and `e.props` holds the site's own data. For a pane, `e.requestId` is the `id` you opened it with.
+To choose the render site a `ui.render` hook draws in, pass a filter, called a [matcher](plugins/mods/events#filter-which-events-a-hook-handles), as the second argument to `on`. `{ component: 'Pane' }` runs the hook only for panes. In the hook, `e.component` names the site, `e.surface` says which app is drawing, and `e.props` holds the site's own data. For a pane, `e.requestId` is the `id` you opened it with.
 
-The pane and the band are empty until a mod fills them. Select a tab to see what each one is and how to draw in it:
+The pane, the band above the prompt, and the space beside the prompt are empty until a mod fills them.
+
+Select a tab to see what each site is and how to draw in it:
 
 [tab] Pane
 A pane is a sidebar beside the transcript in a wide fullscreen terminal, or a framed region above the prompt otherwise. With several panes open, each gets a tab that shows its title.
@@ -185,26 +195,50 @@ A pane appears when your mod calls `$.ui.open` with an `id` you choose, as in `$
 To draw in your pane, filter on `{ component: 'Pane' }` and check that `e.requestId` is your `id`.
 
 [tab] Band above the prompt
-The band is a strip directly above the prompt input. It's always there, and every mod shares it.
-Your hook returns a tree to show something in the band, or `next(e)` to show nothing. A tree replaces what the mods [after yours](plugins/mods/events#the-order-mods-run-in) draw there. To keep theirs, put the result of `await next(e)` among the children of a [`Box`](#build-a-tree-from-elements) in your tree.
-To draw in the band, filter on `{ component: 'AbovePrompt' }`.
+The band is a strip directly above the prompt input. Each mod that draws there gets its own row, and the rows stack from the top in the [order mods run in](plugins/mods/events#the-order-mods-run-in).
+To draw your mod's row, filter on `{ component: 'AbovePrompt' }` and return a [tree](#build-a-tree-from-elements). To draw nothing, return `next(e)`.
+Before v2.1.323, all mods shared one drawing in the band, and your tree replaced what the mods after yours drew. To support those releases too, put the result of `await next(e)` among the children of a [`Box` that stays valid](plugins/mods/troubleshoot#another-mods-band-shows-and-yours-doesnt). On v2.1.323 or later, that child doesn't draw other mods' rows.
+
+[tab] Beside the prompt
+Draw in [`BesidePrompt`](plugins/mods/reference#render-sites) to keep a short status in view beside the prompt, at the bottom right of the terminal. Keep the status within `e.props.maxColumns` columns.
+You need Claude Code v2.1.331 or later. In the terminal, you also need [fullscreen rendering](fullscreen), so run `/tui fullscreen` at the Claude Code prompt.
+This example shows `busy` or `idle` with a count of tool calls:
+```javascript theme={null}
+let calls = 0
+on('tool.call', async ($, e, next) => {
+  calls += 1
+  // Redraw with the new count
+  $.ui.invalidate('ui.render')
+  return next(e)
+})
+on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+  const { Text } = $.ui.resolve(e)
+  const status = (e.props.isWorking ? 'busy ' : 'idle ') + calls
+  // Pass the event on when the status is too wide
+  if (status.length > e.props.maxColumns) return next(e)
+  return Text({ children: [status] })
+})
+```
+
+A mod can also [place a row of its own in the transcript](#place-a-row-in-the-transcript).
 
 ### Change what Claude Code already draws
 
-Claude Code draws most of its interface itself: messages, tool call rows, the spinner, and more. Each of those parts is a render site too, so a mod can restyle or replace it. To change one, filter your `ui.render` hook on its name from this table:
+To change a part Claude Code draws, filter your `ui.render` hook on a render site from this table:
 
 | Site | What it is |
 | :- | :- |
 | `UserMessage`, `AssistantMessage` | A message in the transcript |
 | `ToolUse`, `ToolResult`, `ToolGroup` | A tool call's row, its result, and a collapsed group of calls |
 | `CommandOutput` | The row a command printed |
-| `AskUserQuestion` | The dialog Claude opens to ask you a question |
+| `AskUserQuestion` | The dialog Claude opens to ask you a question. A `ui.render` hook can't replace it. |
 | `Spinner`, `ToolProgress`, `TurnDuration` | Status lines for a turn: the line that animates while Claude works, a running tool's live progress line, and the line that closes a turn |
 | `InfoNotice`, `SessionMode`, `PromptHint` | Status lines under the logo, the mode labels in the footer, and the hint line under the prompt |
+| `AgentRow` | A subagent's or teammate's row in the agent panel |
 
-`Pane`, `AskUserQuestion`, `Spinner`, `UserMessage`, `AssistantMessage`, and the tool call sites work in the terminal, the Desktop app, and the VS Code extension. The [render sites table](plugins/mods/reference#render-sites) lists where each of the others is raised.
+`Pane`, `AbovePrompt`, `AskUserQuestion`, `Spinner`, `UserMessage`, `AssistantMessage`, and the tool call sites work in the terminal, the Desktop app, and the VS Code extension. The [render sites table](plugins/mods/reference#render-sites) lists where each of the others is raised. To change the bubbles and font of messages in the Desktop app without a `ui.render` hook, [style the messages with a theme](#style-messages-in-the-desktop-app).
 
-At a site Claude Code already draws, your hook can change a detail, replace the drawing, or leave it alone. Select a tab to see each one applied to the spinner. The examples read a `calls` variable that another hook counts, as in the [tutorial mod](plugins/mods/create#write-a-mod-yourself).
+Select a tab to see a hook change a spinner detail, replace the spinner, or leave it alone. The examples read a `calls` variable that another hook counts, as in the [tutorial mod](plugins/mods/create#write-a-mod-yourself).
 
 [tab] Change a detail
 To keep Claude Code's drawing and change one part of it, pass `next` a copy of the event with changed `props`. This hook changes the text after the spinner's word:
@@ -259,13 +293,13 @@ on('ui.render', { component: 'Spinner' }, async ($, e, next) => {
 
 While Claude works, the spinner animates as before, and `under the spinner` appears below it.
 
-The permission prompt isn't a render site, so a mod can't change what it shows. The question dialog, `AskUserQuestion`, is one, so a mod can change that. A tree for the dialog has to hold the reference exactly once, with your elements above it. Otherwise, Claude Code draws its own dialog.
+To add to the question dialog, `AskUserQuestion`, return a tree that holds the reference exactly once, with your elements above it. Otherwise, Claude Code draws its own dialog.
 
 ### Open a pane at the right time
 
 A pane appears only when your mod opens it. How and when you open it decides whether it takes keyboard focus, how much room it asks for, and whether it shows at all in a narrow terminal.
 
-To open a pane, call [`$.ui.open`](plugins/mods/reference#mods-api-methods) with an `id` you choose. The `id` is the pane's name: your `ui.render` hook checks for it, and you pass it again to close the pane.
+To open a pane, call `$.ui.open` with an `id` you choose. The `id` is the pane's name: your `ui.render` hook checks for it, and you pass it again to close the pane. If another mod has a pane open with that `id`, the call rejects.
 
 ```javascript theme={null}
 await $.ui.open({ id: 'hello-tabs', title: 'Hello tabs', focus: true })
@@ -316,7 +350,7 @@ When the pane appears, `$.ui.open` resolves to `{ isPlaced: true }`. When the pa
 
 ### Draw in the VS Code extension
 
-In the VS Code extension, what a mod draws appears in the chat panel with extension version 2.1.299 or later. A session that [doesn't fetch feature flags](env-vars#features-that-need-feature-flag-fetching), such as one on Amazon Bedrock, needs 2.1.304 or later. In a `ui.render` hook for the panel, `e.surface` is `vscode`. To check which sites and elements the panel draws, and which props it ignores, see the [render sites](plugins/mods/reference#render-sites) and [elements](plugins/mods/reference#elements) tables.
+In the VS Code extension, what a mod draws appears in the chat panel with extension version 2.1.299 or later. A session that [doesn't fetch feature flags](env-vars#features-that-need-feature-flag-fetching), such as one on Amazon Bedrock, needs 2.1.304 or later. In a `ui.render` hook for the panel, `e.surface` is `vscode`. To check what the panel draws, see the [render sites](plugins/mods/reference#render-sites) and [elements](#build-a-tree-from-elements) tables and the [props it ignores](plugins/mods/reference#vs-code-ignored-props).
 
 To make a mod work in the panel as well as the terminal, account for these differences:
 
@@ -329,9 +363,526 @@ To make a mod work in the panel as well as the terminal, account for these diffe
 * **Prompt suggestions**: `$.prompt.suggest` resolves with `isShown: false` and shows nothing, because the panel keeps the prompt box's dim suggestion text for Claude's own suggestions.
 * **Text limits**: the panel cuts a status line at 200 characters or two rows, and a toast at 500 characters.
 
+### Place a row in the transcript
+
+A row is a line your mod adds to the transcript in the terminal, after the latest message. It stays at that spot as the conversation goes on, and Claude doesn't see it. `$.ui.place` requires Claude Code v2.1.314 or later.
+
+**1. Place the row**
+
+Call `$.ui.place` with an `id`. The `id` is a name you make up for the row, such as `build-status`. It can be 1 to 64 letters, digits, `_`, or `-`, and each row your mod has in the transcript needs its own.
+
+**2. Draw the row**
+
+Draw the row at the [`Placed`](plugins/mods/reference#render-sites) render site.
+
+This example adds a `/build-status` command. When the user runs the command, the mod adds a row that shows `Build: passing`. The text is fixed to keep the example short, so a real mod would draw its own result:
+
+```javascript theme={null}
+export function register(on) {
+  on('session.start', async ($, e, next) => {
+    await $.command.register({ name: 'build-status', description: 'Show the build status' })
+    return next(e)
+  })
+
+  on('command.run', { command: 'build-status' }, async ($) => {
+    const placed = await $.ui.place({ id: 'build-status' })
+    // Where nothing draws the row, reply with text instead
+    return placed.isPlaced ? {} : { text: 'Build: passing' }
+  })
+
+  on('ui.render', { component: 'Placed' }, async ($, e, next) => {
+    // This hook runs for every mod's rows, and another mod can use the same id
+    if (e.props.plugin !== $.plugin.name || e.props.id !== 'build-status') return next(e)
+    const { Text } = $.ui.resolve(e)
+    return Text({ children: ['Build: passing'] })
+  })
+}
+```
+
+To try the example, put this code in a [mod](plugins/mods/create). In a terminal session, run `/build-status` at the Claude Code prompt. `Build: passing` appears as a row at the end of the transcript.
+
+The call doesn't always show a row, and a row can go away later, so handle these cases in your mod:
+
+* **The result**: `{ isPlaced: true, requestId }` when the terminal draws the row. Otherwise `isPlaced` is `false` and `reason` says why, as in `no attached surface draws placed rows yet`. One reason is the [limit on rows](plugins/mods/reference#limits) a mod can have at one time.
+* **A second call with the same `id`**: while the first row is still in the transcript, the call adds no row and resolves with that row's `requestId`. To change what the row shows, [redraw the row](#redraw-when-something-changes).
+* **When the row goes away**: when the conversation ends, when the user rewinds past the row, or, outside [fullscreen rendering](fullscreen), when the conversation is compacted. `--resume` doesn't bring the row back. To show the row again, call `$.ui.place` again.
+
+### Put a backdrop behind the conversation
+
+`$.theme.set` and `$.theme.clear` replace `$.ui.backdrop`, which Claude Code v2.1.319 removed. Change `$.ui.backdrop({ id: 'your-backdrop' })` to a `$.theme.set` call like the one in this section's example, and `$.ui.backdrop(undefined)` to `$.theme.clear()`, which removes any mod's backdrop.
+
+To put a backdrop behind the conversation in the Desktop app's Code tab, call [`$.theme.set`](plugins/mods/reference#mods-api-methods) with a `backdrop`, then draw the backdrop at the [`Backdrop`](plugins/mods/reference#render-sites) render site. To take the backdrop off, call `$.theme.clear()`. The terminal doesn't draw backdrops. `$.theme.set` and `$.theme.clear` require Claude Code v2.1.319 or later.
+
+This example requires Claude Code v2.1.323 or later, so [check your version](plugins/mods/overview#turn-mods-on-or-off) first. The mod sets a backdrop when the session starts, draws the backdrop, and adds a `/plain` command that takes the backdrop off:
+
+```javascript theme={null}
+export function register(on) {
+  // Neither a reload of this mod nor --resume keeps the backdrop, so set it here
+  on('session.start', async ($, e, next) => {
+    await $.theme.set({ backdrop: { scene: 'night-sky' }, overrideColorScheme: 'dark' })
+    await $.command.register({ name: 'plain', description: 'Take the backdrop off' })
+    return next(e)
+  })
+
+  on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
+    // This hook runs for every mod's backdrop, and another mod can use the same scene
+    if (e.props.plugin !== $.plugin.name || e.props.scene !== 'night-sky') return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    return Box({ backgroundColor: 'blue', children: [Text({ children: ['Night sky'] })] })
+  })
+
+  on('command.run', { command: 'plain' }, async ($) => {
+    const cleared = await $.theme.clear()
+    return { text: cleared.reason }
+  })
+}
+```
+
+Before v2.1.323, write `id` in place of `scene` in the `$.theme.set` call and in `e.props`, and move `overrideColorScheme` into `backdrop` as `colorScheme`.
+
+To try the example, put this code in a [mod](plugins/mods/create#write-a-mod-yourself) saved [under `~/.claude/skills/`](plugins/create#scaffold-a-plugin-that-loads-every-session) and start a new local session in the Desktop app's Code tab. To take the backdrop off, run `/plain` at the Claude Code prompt. The transcript shows `the theme is cleared` after the mod's name, as in `night-sky: the theme is cleared` for a mod named `night-sky`.
+
+Check what `backdrop` takes, what the call's result tells you, and what other mods can change:
+
+* **The `backdrop` fields**: `scene` is a [name](plugins/mods/reference#limits) you choose for a backdrop your hook draws. For the other fields and `overrideColorScheme`, see [the types for your build](plugins/mods/create#get-the-types-for-your-build).
+* **Whether the backdrop is drawn**: `$.theme.set` resolves with `isDrawn: true` when an app connected to the session says it draws backdrops. Otherwise `isDrawn` is `false` and `reason` says why.
+* **One theme for each session**: a mod that calls `$.theme.set` replaces the session's backdrop, [colors](#change-the-colors-of-the-desktop-app), [message style](#style-messages-in-the-desktop-app), and [sound](#add-sound-to-a-theme), and a mod that calls `$.theme.clear()` removes them, whichever mod set them. Call `$.theme.clear()` only when the user asks for it.
+
+If a backdrop you draw with an [`Svg`](plugins/mods/reference#elements) element is blank in the Desktop app, check its markup against the [backdrop `Svg` limits](plugins/mods/reference#limits).
+
+### Animate a backdrop with a shader
+
+To make a [backdrop](#put-a-backdrop-behind-the-conversation) that moves and follows the user's pointer in the Desktop app's Code tab, wrap an `Svg` in a [`Shader`](plugins/mods/reference#elements) element. The element names a shader file, which is code that computes each pixel's color on the GPU. The app draws the result over the `Svg`. `Shader` requires Claude Code v2.1.326 or later in the Code tab, so [check the version there](desktop#claude-code-version-in-the-code-tab) first.
+
+These steps create a mod named `glow`. It draws a light under the pointer, and a click on the backdrop changes the color of the light.
+
+**1. Save the manifest and hooks.json**
+
+From [Write a mod yourself](plugins/mods/create#write-a-mod-yourself), save `.claude-plugin/plugin.json` and `hooks/hooks.json` in `~/.claude/skills/glow/`, and change `first-mod` to `glow` in both files. A mod [under `~/.claude/skills/`](plugins/create#scaffold-a-plugin-that-loads-every-session) loads when you start a session.
+
+**2. Write the shader**
+
+Save this file as `~/.claude/skills/glow/hooks/glow.ts`. Claude Code provides the `claude-code/shader` module it imports.
+
+The shader draws a light around the pointer, blue when `warm` is `0` and orange when it's `1`:
+
+```typescript glow/hooks/glow.ts theme={null}
+import {
+  length, max, min, mix, picture, pointers, shader, smoothstep, values, vec2, vec3, vec4,
+} from 'claude-code/shader'
+
+// Declare each number the mod sets through the Shader's values, with its range
+const { warm } = values({ warm: [0, 1] })
+
+// This function runs once for every pixel and returns that pixel's color
+const glow = picture(pixel => {
+  let light = 0
+  // The loop sees the mouse, each finger, and for one second each pointer that lifted
+  // A mouse that rests for half a second counts as lifted
+  for (const pointer of pointers) {
+    // Subtracting two positions subtracts their x and their y, in points
+    // The result is typed as a plain number, so vec2() marks it as a position again
+    const near = smoothstep(200, 0, length(vec2(pixel.point - pointer.at)))
+    // A pointer fades in over a quarter second, then out as gone counts from 0 to 1
+    const fade = min(pointer.age * 4, 1) * (1 - pointer.gone)
+    light = max(light, near * near * fade)
+  }
+  const color = mix(vec3(0.25, 0.55, 1), vec3(1, 0.45, 0), warm)
+  const alpha = 0.7 * light
+  // The color is premultiplied: red, green and blue are multiplied by alpha
+  return vec4(color * alpha, alpha)
+})
+
+// A shader runs its passes in order, and this one has a single pass
+export default shader({ passes: [glow] })
+```
+
+**3. Draw the backdrop**
+
+Save this file as `~/.claude/skills/glow/hooks/register.js`. The mod sets the theme when a session starts, and draws a `Shader` with one `Svg` child.
+
+The mod's [`ui.pointer`](plugins/mods/reference#interface) hook runs after a click, flips `warm`, and asks for a redraw:
+
+```javascript glow/hooks/register.js theme={null}
+const STILL =
+  '<svg xmlns="http://www.w3.org/2000/svg"' +
+  ' viewBox="0 0 1 1" preserveAspectRatio="none">' +
+  '<rect width="1" height="1" fill="#1a3a9c"/>' +
+  '</svg>'
+
+let warm = 0
+
+export function register(on) {
+  on('session.start', async ($, e, next) => {
+    // The scene is a name you choose for the backdrop your hook draws
+    await $.theme.set({ backdrop: { scene: 'glow' }, overrideColorScheme: 'dark' })
+    return next(e)
+  })
+
+  on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
+    // This hook runs for every mod's backdrop, so pass on the others
+    if (e.props.plugin !== $.plugin.name || e.props.scene !== 'glow') return next(e)
+    const { Shader, Svg } = $.ui.resolve(e)
+    // module must be a string literal, relative to this file
+    return Shader({
+      module: './glow.ts',
+      values: { warm },
+      children: [Svg({ source: STILL, alt: 'A dark blue background' })],
+    })
+  })
+
+  on('ui.pointer', async ($, e, next) => {
+    warm = 1 - warm
+    $.ui.invalidate('ui.render')
+    return next(e)
+  })
+}
+```
+
+**4. Check the shader**
+
+This step is optional and needs [the CLI](quickstart), which has its own version number. Go to `~/.claude/skills/` in your shell, run `claude plugin validate ./glow`, and look for `shader hooks/glow.ts: runs on any GPU` in the output. If the output names a line in `glow.ts` as an error, fix that line.
+
+A CLI older than v2.1.326 reports `"ui.pointer" is not an event`. If yours does, [update it](setup#update-claude-code) and run the command again.
+
+**5. Try the backdrop**
+
+Start a new local session in the Code tab by sending a message. The background turns dark blue. If it doesn't, turn off any other mod that sets a theme and start a new session, because a session has [one theme](#put-a-backdrop-behind-the-conversation). If the background still doesn't change, [find out why the mod does nothing](plugins/mods/troubleshoot#find-out-why-a-mod-does-nothing).
+
+Move the pointer. A blue light follows it, and fades when you stop. If no light appears, see [Fix a backdrop that shows only the `Svg`](#fix-a-backdrop-that-shows-only-the-svg).
+
+Click the empty space beside the conversation, then move the pointer again. The light is now orange. If it's still blue, answer any permission prompt or question from Claude, then click once away from messages and buttons, without holding or dragging, and move the pointer.
+
+While you move the pointer, compare the orange light with this one:
+
+![A conversation in the Code tab on a blue backdrop that is darker behind the messages, with an orange light around the pointer in the empty space on the left.](https://mintcdn.com/claude-code/dPifexZooABIGKLL/images/mods-glow-orange.png?fit=max\&auto=format\&n=dPifexZooABIGKLL\&q=85\&s=94a1bfd2d6c7c11826996b6762c26557)
+
+To try a change, save `glow.ts` or `register.js`, and the mod reloads in the running session. If the change doesn't show within a few seconds, send a message to load it. To turn the mod off, move `glow` out of `~/.claude/skills/` and start a new session.
+
+Follow these rules for pointer input, the shader, and the `Svg` when you build on the example:
+
+* **Clicks**: your mod gets `ui.pointer` when it has set the theme and the user clicks a part of the backdrop that the app doesn't cover. The app sends two clicks a second at most and drops the rest. To draw a press effect without changing your mod's state, use `pointer.down * (1 - pointer.gone)` in the shader, which is `1` during a press and then fades.
+* **Click position**: `e.x` and `e.y` run from `0` to `1`, starting at the backdrop's top left. In the shader, `pixel.uv` has the same scale and starts at the bottom left. To draw at the click, send `e.x` and `1 - e.y` through `values`.
+* **Movement**: read pointer movement from `pointers` in the shader, because moving the pointer doesn't fire `ui.pointer`. For motion over time, import `time`, the seconds since the shader started.
+* **Presses**: to time an effect from a press, check every pointer in the loop for `down` at `1` and read its `age`, the seconds since the press. A press arrives as a new pointer, so it isn't always first in `pointers`.
+* **`values`**: declare up to eight numbers in the shader file, and set them with the `values` prop. When your mod's state changes, call `$.ui.invalidate('ui.render')` to send the new numbers.
+* **The shader file**: write a subset of TypeScript without `while` loops, recursion, or imports from other files. For the full rules and the functions you can call, [get the type definitions with the CLI](plugins/mods/create#get-the-types-for-your-build) and search them for `claude-code/shader`.
+* **The `Svg`**: draw it as a finished picture, because users see it alone when the shader can't run.
+
+#### Fix a backdrop that shows only the `Svg`
+
+Check reduced motion first, because it keeps any shader from running, then these other causes:
+
+* **Reduced motion is on**: if you don't need reduced motion, turn it off in your system settings and set **Motion** to **System** in the Desktop app's **Settings > General**.
+* **The shader file breaks a rule**: in your shell, run `claude plugin validate` on the mod's directory and fix the line the output names.
+* **The shader is too heavy for the GPU**: if `claude plugin validate` prints `needs a fast GPU`, simplify the shader until the output says `runs on any GPU`. Start with the lines the output ranks as costing the most.
+* **The `Svg` holds content that blocks shaders**: replace the `Svg` source with `STILL` from the [`glow` example](#animate-a-backdrop-with-a-shader). If the shader then runs, restore your source without the content that blocks it, such as a lighting filter or `feTile`.
+* **A shader from any mod ran and then stopped**: after the app stops a shader for flashing or running too slowly, it starts no shader for up to five minutes. Keep large changes in brightness or color under three a second, or simplify a slow shader. Then wait five minutes and start a new session.
+
+### Change the colors of the Desktop app
+
+To change the colors of the Desktop app's Code tab with a mod, [ask Claude for one](#ask-claude-for-a-colors-mod) or [write one yourself](#write-a-colors-mod-yourself). Both ways require Claude Code v2.1.324 or later in the Code tab, so [check the version there](desktop#claude-code-version-in-the-code-tab) first. Claude Code in the terminal keeps its own colors.
+
+#### Ask Claude for a colors mod
+
+**1. Describe the colors**
+
+Start a local session in the Code tab and tell Claude which colors you want. For example, enter `make a mod that makes the app cream in light mode and dark brown in dark mode`. Claude writes the mod's files.
+
+**2. Approve the mod**
+
+Answer the questions Claude Code asks about the mod's files and hot reloading. For what each answer does, see [Ask Claude for a mod](plugins/mods/create#ask-claude-for-a-mod).
+
+**3. Check the colors**
+
+The Code tab changes color when the mod loads. To adjust a color, tell Claude what to change. If nothing changes, see [Fix missing mod colors](#fix-missing-mod-colors-in-the-desktop-app).
+
+#### Write a colors mod yourself
+
+`makeColors` is a function that builds a theme from a few hex colors. These steps create a mod named `paper` that uses it.
+
+**1. Have Claude copy makeColors**
+
+Start a local session in the Code tab, and enter `copy make-colors.js and make-colors.d.ts from your plugin-authoring skill into ~/.claude/skills/paper/hooks/`. Check that both files are in that directory.
+
+**2. Save the manifest and hooks.json**
+
+From [Write a mod yourself](plugins/mods/create#write-a-mod-yourself), save `.claude-plugin/plugin.json` and `hooks/hooks.json` in `~/.claude/skills/paper/`, and change `first-mod` to `paper` in both files. A mod [under `~/.claude/skills/`](plugins/create#scaffold-a-plugin-that-loads-every-session) loads when you start a session.
+
+**3. Write the code**
+
+Save this file as `~/.claude/skills/paper/hooks/register.js`. When a session starts, the code calls `$.theme.set` with the colors for light mode and dark mode:
+
+```javascript theme={null}
+import { makeColors } from './make-colors.js'
+
+const { theme } = makeColors({
+  label: 'Paper',
+  // surface-0 is the background, text-primary is the main text, and text-muted is the faint text
+  light: {
+    gray: { anchors: { 'surface-0': '#efe6d3', 'text-primary': '#2a241d', 'text-muted': '#6a5f50' } },
+  },
+  dark: {
+    gray: { anchors: { 'surface-0': '#1f1a15', 'text-primary': '#f0e7d7', 'text-muted': '#aca08d' } },
+  },
+})
+
+export function register(on) {
+  on('session.start', async ($, e, next) => {
+    await $.theme.set({ colors: theme })
+    return next(e)
+  })
+}
+```
+
+To use your own colors, replace the hex values with other six-digit hex colors.
+
+**4. Check the colors**
+
+Start a new local session in the Code tab. With the example's values, the background is cream in light mode and dark brown in dark mode. If nothing changes, see [Fix missing mod colors](#fix-missing-mod-colors-in-the-desktop-app).
+
+#### Color the title bar of a session window
+
+To tint the title bar of a session [in its own window](desktop#work-in-parallel-with-sessions), add a six-digit hex color named `bg-title-bar` to the light and dark colors that [`makeColors`](#write-a-colors-mod-yourself) returns. This requires [Claude Desktop v19.28495.1 or later](desktop#check-your-version). With a [third-party provider](third-party-integrations), the title bar color requires v19.56994.1 or later.
+
+This example tints the title bar blue in the `paper` mod from [Write a colors mod yourself](#write-a-colors-mod-yourself). In that mod's `register.js`, add these lines right after the `makeColors` call:
+
+```javascript theme={null}
+Object.assign(theme.inputs.light, { 'bg-title-bar': '#1d5fd1' })
+Object.assign(theme.inputs.dark, { 'bg-title-bar': '#7fb0ff' })
+```
+
+Start a new local session, then open it in its own window. The title bar is a faint blue, because the app uses only a little of the color. If it stays gray, see [Fix missing mod colors](#fix-missing-mod-colors-in-the-desktop-app).
+
+To override the mod's tint, choose a color or no color with the **Window options** button in the window's title bar.
+
+### Fix missing mod colors in the Desktop app
+
+If you use a [third-party provider](third-party-integrations) instead of a Claude account in [Claude Desktop v5.11492.5 or earlier](desktop#check-your-version), the Code tab keeps its own colors, so skip these checks. Otherwise, if a mod's colors don't appear in the Code tab, or if they disappear, check for these causes:
+
+* **Old version**: [update the Desktop app](desktop#claude-code-version-in-the-code-tab), restart it, and start a new local session in the Code tab. If Claude wrote the mod, ask for it again there.
+* **Mod not loaded**: if Claude wrote the mod, see when it loads in [Ask Claude for a mod](plugins/mods/create#ask-claude-for-a-mod). If you wrote it, compare your files and their paths with [Write a colors mod yourself](#write-a-colors-mod-yourself).
+* **Refused theme**: ask Claude to run the mod's [`makeColors`](#write-a-colors-mod-yourself) call. If the call throws an error, or its `problems` list has an entry that starts `Desktop won't paint this theme`, have Claude fix the theme. If you installed the mod, send what Claude finds to its author.
+* **Another `$.theme` call**: when any mod in the session calls `$.theme.set` or `$.theme.clear()`, the colors, [backdrop](#put-a-backdrop-behind-the-conversation), [message style](#style-messages-in-the-desktop-app), and [sound](#add-sound-to-a-theme) from an earlier call disappear. In your own mod, pass every part of the theme in the same `$.theme.set` call. Use one mod at a time that sets a theme.
+
+### Remove mod colors from the Desktop app
+
+To take a mod's colors off the Code tab, turn off the mod first. A mod that's still on can set its colors again.
+
+**1. Turn off the mod**
+
+* **Claude wrote the mod**: move its directory out of the [mods folder](plugins/mods/create#ask-claude-for-a-mod) of the session where Claude wrote it.
+* **You put the mod under `~/.claude/skills/`**: move its directory, such as `~/.claude/skills/paper/`, to a place outside `~/.claude/skills/`.
+* **You installed the mod**: in the Desktop app, [disable or uninstall its plugin](desktop#install-plugins) from **Manage plugins**. If you don't see **Manage plugins** and you have [the CLI](quickstart), you can [disable or uninstall a marketplace plugin from your shell](plugins/install#manage-plugins-from-your-shell).
+
+**2. Start a new session**
+
+Start a new local session in the Code tab.
+
+**3. Remove colors that stay**
+
+If the colors are still there, open **Settings** from the Code tab, and search there for `code appearance`. Open the result, and select **Remove colors**.
+
+### Style messages in the Desktop app
+
+To give messages in the Desktop app's Code tab their own bubbles, font, and text size, write a mod that calls `$.theme.set` with a `style` object. This requires Claude Code v2.1.329 or later in the Code tab, so [check the version there](desktop#claude-code-version-in-the-code-tab) first. The terminal, the VS Code extension, and the mobile app show messages without the style.
+
+This mod sets a serif font for messages and puts each message in a rounded bubble. If `$.theme.set` rejects the style, the mod writes the error to the transcript:
+
+```javascript theme={null}
+const style = {
+  Text: { fontFamily: ['serif'], fontSize: 15, lineHeight: 22 },
+  // The corners run top left, top right, bottom right, bottom left
+  UserMessage: { backgroundColor: '#1d5fd1', color: '#ffffff', radius: [18, 18, 4, 18], padding: 12 },
+  AssistantMessage: { backgroundColor: '#e9e9ec', color: '#1c1c1f', radius: [18, 18, 18, 4], padding: 12 },
+}
+
+export function register(on) {
+  on('session.start', async ($, e, next) => {
+    try {
+      await $.theme.set({ style })
+    } catch (error) {
+      $.ui.log(error.message)
+    }
+    return next(e)
+  })
+}
+```
+
+To try the example:
+
+**1. Save the mod**
+
+Save the code as `~/.claude/skills/bubbles/hooks/register.js`. From [Write a mod yourself](plugins/mods/create#write-a-mod-yourself), save `.claude-plugin/plugin.json` and `hooks/hooks.json` in `~/.claude/skills/bubbles/`, and change `first-mod` to `bubbles` in both files.
+
+**2. Turn off other theme mods**
+
+[Turn off any other mod](#remove-mod-colors-from-the-desktop-app) that calls `$.theme.set`, because each call replaces the whole theme. To use a style and colors together, see [Combine a style with colors or a backdrop](#combine-a-style-with-colors-or-a-backdrop).
+
+**3. Check the style**
+
+Start a new local session in the Code tab and send a message. Your message appears in a blue bubble and Claude's reply in a light gray one, both in a serif font. If nothing changes, see [Fix a missing message style](#fix-a-missing-message-style-in-the-desktop-app).
+
+To take the style off, move `~/.claude/skills/bubbles/` out of `~/.claude/skills/` and start a new session.
+
+#### Combine a style with colors or a backdrop
+
+To use a message style with [colors](#write-a-colors-mod-yourself) or a [backdrop](#put-a-backdrop-behind-the-conversation), pass them all in one call from one mod, as in `$.theme.set({ colors: theme, style })`. Claude Code versions before v2.1.329 reject a call that includes `style` or [`sound`](#add-sound-to-a-theme). To keep your colors and backdrop on those versions, catch the error, log it, and repeat the call without `style` and `sound`.
+
+#### Choose which parts of the conversation to style
+
+Each key in the `style` object you pass to `$.theme.set` names a part of the conversation.
+
+| Key | What it styles | What you can set |
+| :- | :- | :- |
+| `Text` | The words of your messages and Claude's replies, where `UserMessage` or `AssistantMessage` doesn't set the same property | Text properties |
+| `Heading` | Headings in Claude's replies, which otherwise use the reply's font | Text properties |
+| `UserMessage` | Your messages | Text properties, box properties, and `rotate` |
+| `AssistantMessage` | Each block of text in Claude's replies | Text properties, box properties, and `rotate` |
+| `ToolUse` | A tool call's row | `color`, `fontFamily`, and box properties |
+
+Other parts keep the app's look, such as permission prompts, the questions Claude asks in a dialog, code blocks, and the prompt box.
+
+These labels show where each key applies in a conversation styled by the [`bubbles` example](#style-messages-in-the-desktop-app), which sets `Text`, `UserMessage`, and `AssistantMessage`:
+
+![A conversation in the Code tab with labels that point at its parts: UserMessage at a blue bubble, AssistantMessage at two light gray bubbles, ToolUse at a Read row, Heading at a heading, and Text at the words in both kinds of bubble.](https://mintcdn.com/claude-code/dPifexZooABIGKLL/images/mods-message-style-parts-light.png?fit=max\&auto=format\&n=dPifexZooABIGKLL\&q=85\&s=60af8bc72b3b56592bb57cf99e141f13)
+
+Write sizes as numbers of points, such as `lineHeight: 22`. For the format and range of every value, see `ThemeStyle` in [the types for your build](plugins/mods/create#get-the-types-for-your-build).
+
+* **Text properties**: `color`, `fontFamily`, `fontSize`, `fontWeight`, `italic`, `letterSpacing`, and `lineHeight`. Write `fontFamily` as a one-item list, such as `['serif']`. The item must be `sans`, `serif`, `mono`, `cursive`, or `code`, and `$.theme.set` rejects any other value. Use `code` for the app's code font.
+* **Box properties**: `backgroundColor`, `radius`, `borderColor`, `borderWidth`, `shadow`, `fill`, and padding such as `padding` or `paddingTop`. Write a shadow as `{ x: 0, y: 2, blur: 8, color: 'rgba(0, 0, 0, 0.15)' }`. Use `fill` to draw a gradient or a vector drawing behind the text, as in `{ gradient: { stops: ['#dbe8ff', '#c4d6f5'] } }`.
+* **`rotate`**: the number of degrees to tilt a message, from `-3` to `3`
+
+To vary the bubbles, set `UserMessage` or `AssistantMessage` to a list of up to four objects. Each message gets one of the objects, in no set order, and keeps it.
+
+#### Set message colors for light mode and dark mode
+
+To give messages different colors in light mode and dark mode, add these message colors to `inputs.light` and `inputs.dark` in the theme that [`makeColors`](#write-a-colors-mod-yourself) returns:
+
+* **Your messages**: `bg-user-message` for the bubble and `text-user-message` for the text
+* **Claude's replies**: `bg-assistant-message` for the bubble and `text-assistant-message` for the text
+
+Before you add them to a mod that passes `style`, remove `color` and `backgroundColor` from the matching `UserMessage` or `AssistantMessage`, because those properties take precedence over message colors.
+
+This example colors your messages in the `paper` mod from [Write a colors mod yourself](#write-a-colors-mod-yourself). In that mod's `register.js`, add these lines between the `makeColors` call and the `register` function:
+
+```javascript theme={null}
+Object.assign(theme.inputs.light, { 'bg-user-message': '#d9c4a0', 'text-user-message': '#2a241d' })
+Object.assign(theme.inputs.dark, { 'bg-user-message': '#4a3a2b', 'text-user-message': '#f0e7d7' })
+```
+
+Put `paper` under `~/.claude/skills/`, and move other theme mods, such as `bubbles`, out of that directory. Start a new local session and send a message. Your bubble is tan in light mode and brown in dark mode. If it isn't, see [Fix missing mod colors](#fix-missing-mod-colors-in-the-desktop-app) and [Fix a missing message style](#fix-a-missing-message-style-in-the-desktop-app).
+
+#### Fix a missing message style in the Desktop app
+
+If all or part of a message style doesn't appear in the Code tab, check for these causes:
+
+* **Mod not loaded**: [find out why the mod does nothing](plugins/mods/troubleshoot#find-out-why-a-mod-does-nothing)
+* **Rejected call**: catch the error from `$.theme.set` and write it to the transcript, as the [example](#style-messages-in-the-desktop-app) does. If the error includes `theme.set does not know the attribute "style"`, [update Claude Code](plugins/mods/overview#turn-mods-on-or-off) in the app that shows the error. If it names a property, as in `style.Text.fontSize is a number of points, 11 to 28`, change that property's value.
+* **Another `$.theme` call**: if any mod in the session calls `$.theme.clear()`, or calls `$.theme.set` without your `style`, the style disappears. In your own mod, [pass the whole theme in one call](#combine-a-style-with-colors-or-a-backdrop). Turn off any other mod that sets a theme.
+* **Low contrast**: when text has less than 3:1 contrast with its background, that message, heading, or tool row shows in the app's own colors. `$.theme.set` reports no error. Pick colors that are further apart, and check both light mode and dark mode.
+* **Backdrop**: over a [backdrop](#put-a-backdrop-behind-the-conversation), a text color shows only on a background that's solid or nearly solid. Set a solid `backgroundColor` on `UserMessage`, `AssistantMessage`, and `ToolUse` wherever you color their text, including through `Text` or `Heading`.
+* **Accessibility settings**: with higher contrast turned on in the app or the operating system, messages show without the style. With an accessibility font such as OpenDyslexic, messages keep that font. To see the whole style, turn these settings off.
+* **Open prompt**: a new style waits while a permission prompt or a question from Claude is on screen. Answer it to see the style.
+
+### Add sound to a theme
+
+To give your theme background sound and short sounds for events in the Desktop app's Code tab, pass `sound` to [`$.theme.set`](plugins/mods/reference#mods-api-methods). `sound` requires Claude Code v2.1.329 or later in the Code tab, so [check the version there](desktop#claude-code-version-in-the-code-tab) first. The terminal, the VS Code extension, and the mobile app play no theme sound.
+
+You describe each sound as layers of tones and noise, with no audio file, and the Desktop app makes the audio.
+
+This mod sets dark mode, plays soft noise in the background, and plays three bell notes when Claude finishes a turn:
+
+```javascript theme={null}
+// The rest of the theme, which still works without sound
+const look = { overrideColorScheme: 'dark' }
+
+const sound = {
+  ambience: {
+    // A layer with drone: true plays without a break
+    // A layer with scatter plays now and then
+    // gain is how loud a layer is, from 0 to 1
+    layers: [{ wave: 'brown', drone: true, gain: 0.2 }],
+  },
+  cues: {
+    done: {
+      // step is the seconds from one note to the next
+      layers: [{ wave: 'bell', notes: ['C5', 'E5', 'G5'], step: 0.15, gain: 0.3 }],
+    },
+  },
+}
+
+export function register(on) {
+  on('session.start', async ($, e, next) => {
+    try {
+      await $.theme.set({ ...look, sound })
+    } catch (error) {
+      // A refused call sets nothing, so set the theme again without sound
+      $.ui.log(error.message)
+      await $.theme.set(look)
+    }
+    return next(e)
+  })
+}
+```
+
+For the other waves, fields, and ranges, see `ThemeSound` in [the types for your build](plugins/mods/create#get-the-types-for-your-build). To hear the example:
+
+**1. Start a session**
+
+Put the code in a [mod](plugins/mods/create#write-a-mod-yourself), and save the mod's directory [under `~/.claude/skills/`](plugins/create#scaffold-a-plugin-that-loads-every-session) so that it loads when you start a session. In the Code tab, send a first message to [start a local session](desktop#start-a-session). If no speaker button appears in the session's title bar, see [Fix a missing speaker button](#fix-a-missing-speaker-button).
+
+**2. Turn on theme sound**
+
+If the speaker button is crossed out, select it. The three notes play once to confirm that sound is on, and the noise fades in.
+
+With sound on, the speaker icon turns blue:
+
+![The speaker button with a blue icon, and a menu arrow to its right.](https://mintcdn.com/claude-code/dPifexZooABIGKLL/images/mods-theme-sound-button.png?fit=max\&auto=format\&n=dPifexZooABIGKLL\&q=85\&s=f2f508f9795418eb8b3831331ed9e83c)
+
+To change the volume or turn off the noise, open the menu beside the button.
+
+**3. Hear the cue**
+
+Send another message. The three notes play when Claude finishes.
+
+#### When each theme sound plays
+
+Theme sound is off until the user turns it on with the speaker button. It then stays on for other sessions and themes on that device until the user turns it off, signs out, or switches accounts. Choose a `gain` that suits a user who hears your theme as soon as it loads.
+
+The Desktop app plays each sound by itself at these moments, and a mod can't trigger one:
+
+| Sound | When it plays |
+| :- | :- |
+| `ambience` | While the session's window has focus. It pauses after 10 minutes with no input and resumes at the next input. |
+| `cues.send` | The user sends a message |
+| `cues.tool` | Claude starts a tool call |
+| `cues.compact` | The conversation is compacted |
+| `cues.done` | Claude finishes a turn, unless the user stopped it or queued another message |
+| `cues.ask` | A permission prompt or a question appears |
+| `cues.error` | A turn ends in an error |
+| `cues.click` | The user clicks the background where no message, control, or panel covers it |
+
+When the user turns on sound or picks a volume, they also hear one cue, the first the theme has in this order: `send`, `done`, `tool`, `compact`, `ask`, `error`.
+
+Expect fewer of the table's sounds during an unanswered prompt, during speech, and in a window without focus. To hear all of them again:
+
+* **A permission prompt or a question is waiting**: answer it. Until then, only `cues.ask` can play.
+* **Dictation, a voice call, or a reply read aloud is in progress**: end it. Until then, the ambience and cues stay silent.
+* **The window doesn't have focus**: click in the window. Until then, only `cues.done` can play.
+
+#### Fix a missing speaker button
+
+If the session's title bar shows no speaker button, check your version, whether the mod loaded, and the `$.theme` calls in the session:
+
+* **Old version**: if `/status` in the Code tab shows a version before v2.1.329, [update the Desktop app](desktop#claude-code-version-in-the-code-tab) and start a new local session. On those versions, the call fails with an error such as `theme.set does not know the attribute "sound"`.
+* **Mod not loaded**: follow [Find out why a mod does nothing](plugins/mods/troubleshoot#find-out-why-a-mod-does-nothing).
+* **Value out of range**: the call fails, so with the example's `catch` block the theme loads without sound. Find the error that the example logs in the transcript, and fix the field it names, as in `sound.cues.done.layers[0].gain is a number, 0 to 1`.
+* **Another `$.theme` call**: when any mod makes a later `$.theme.set` call without `sound`, or calls `$.theme.clear()`, the sound disappears. The button disappears too unless the app is showing it for a [`$.audio.play` clip](plugins/mods/troubleshoot#an-audio-clip-doesnt-play). In your own mod, pass `sound` in the same call as the rest of the theme. Turn off any other mod that sets a theme.
+
 ## Build a tree from elements
 
-What a `ui.render` hook returns is an element tree: a description of what to draw, made of boxes, text, and controls nested inside each other. You describe the drawing, and Claude Code renders it in whichever app the user has open: the terminal, the Desktop app, or the VS Code extension.
+What a `ui.render` hook returns is an element tree: a description of what to draw, made of boxes, text, and controls nested inside each other.
 
 To get the elements, call `$.ui.resolve(e)` in your hook, as in `const { Box, Text, Button } = $.ui.resolve(e)`. Each element is a function. You pass it props, and you put the elements and strings that go inside it in `children`.
 
@@ -390,18 +941,22 @@ Note: Type a note and press Enter
 ```
 Set `rows` to 2 or more for [a field that holds several lines](plugins/mods/gallery#input).
 
-The [interface gallery](plugins/mods/gallery) has samples and screenshots of most elements. This table lists every element:
+The [interface gallery](plugins/mods/gallery) has samples and screenshots of most elements. This table lists the main elements:
 
 | Element | What it draws | Where |
 | :- | :- | :- |
-| `Box` | A flex container that takes layout props such as `flexDirection`, [`borderStyle`](plugins/mods/reference#box-border-styles), and `width`. Spacing props such as `columnGap` and `padding` take a number or a [step name](plugins/mods/reference#box-spacing-steps) from `'xs'` to `'xl'`. | Everywhere |
-| `Text` | Styled text. Takes `color`, `bold`, `dimColor`, `italic`, `wrap`, and others such as [`weight`](plugins/mods/reference#text-typography). A `color` is a theme key or a color such as `'red'`. A `wrap` is `'wrap'`, `'truncate'`, `'truncate-start'`, `'truncate-middle'`, or `'truncate-end'`. | Everywhere |
+| `Box` | A flex container that takes layout props such as `flexDirection`, [`borderStyle`](plugins/mods/reference#box-border-styles), `width`, and `overflowX`. Spacing props such as `columnGap` and `padding` take a number or a [step name](plugins/mods/reference#box-spacing-steps) from `'xs'` to `'xl'`. `overflowX` requires Claude Code v2.1.326 or later. | Everywhere |
+| `Text` | Styled text. Takes `color`, `bold`, `dimColor`, `italic`, `wrap`, `maxLines`, and others such as [`weight`](plugins/mods/reference#text-typography). A `color` is a theme key or a color such as `'red'`. A `wrap` is a value such as `'wrap'`, `'truncate'`, `'truncate-start'`, `'truncate-middle'`, `'truncate-end'`, or `'clip'`. `maxLines` and `'clip'` require Claude Code v2.1.326 or later. | Everywhere |
 | `Button` | A control that calls `onPress` | Everywhere |
 | `Link`, `Code`, `Markdown` | A link with `href` and an optional `label`, a code block, and text formatted the way Claude's replies are. `Markdown` takes its content in a `text` prop, not in `children`, and needs a `key` when you pass `onLinkPress`. | Everywhere |
 | `Input`, `Select` | A text field and a dropdown | Terminal, Desktop, VS Code |
+| `Shader` | A [backdrop drawn on the GPU](#animate-a-backdrop-with-a-shader) over an `Svg` | Desktop |
 | `Svg` | An SVG document | Desktop, VS Code |
 | `Client` | A region drawn by a second file of yours, for animation and pointer input. That file gets no mods API. It reaches your hooks by posting data, which arrives as a `ui.message` event. If it fails to load, draw, or run, your hooks receive a [`ui.fault`](plugins/mods/reference#interface) event. | Terminal, Desktop |
-| `Raster`, `Image` | A [grid of colored cells](#draw-a-grid-of-colored-cells), and a picture | Terminal |
+| `Raster` | A [grid of colored cells](#draw-a-grid-of-colored-cells) | Terminal |
+| `Image` | A [picture](plugins/mods/gallery#image-and-client). In the Desktop app, requires Claude Code v2.1.337 or later [in the Code tab](desktop#claude-code-version-in-the-code-tab). | Terminal, Desktop |
+
+Spacing step names and the `Text` props `size`, `weight`, `mono`, and `tabular` require Claude Code v2.1.299 or later. On an earlier release, a tree that uses one doesn't draw.
 
 If your module is a `.tsx` or `.jsx` file, you can write the tree as JSX. Destructure the elements from `$.ui.resolve(e)` first.
 
@@ -425,7 +980,7 @@ In the terminal, these requirements don't apply.
 
 In the terminal, when the file a `Client` runs fails, a dimmed line such as `my-mod: Client client/spinner.js: boom` takes the `Client`'s place, and the rest of your drawing still shows.
 
-If your mod handles [`ui.fault`](plugins/mods/reference#interface), Claude Code then [draws the site again](#when-claude-code-redraws-without-being-asked).
+If your mod handles `ui.fault`, Claude Code then [draws the site again](#when-claude-code-redraws-without-being-asked). The event requires Claude Code v2.1.289 or later.
 
 ### Draw a grid of colored cells
 
@@ -486,13 +1041,13 @@ Give every `Input` and `Select` a `key` prop, such as `key: 'size'`. A `Button` 
 Tests and other mods identify a control by its key:
 
 * **Tests**: a [test](plugins/mods/test#test-a-drawing) presses or types into a control by its key.
-* **Other mods**: Claude Code fires [`ui.press`, `ui.input`, or `ui.select`](plugins/mods/reference#interface) with the control's key in `e.element` before it runs the control's callback. Another mod's hook for that event sees what the user typed into your `Input` and can change that text or keep your callback from running. The mods API gives that mod no method to press your buttons.
+* **Other mods**: Claude Code fires [`ui.press`, `ui.input`, or `ui.select`](plugins/mods/reference#interface) with the control's key in `e.element` before it runs the control's callback. Another mod's hook can also [run for that event](plugins/mods/events#hook-other-mods-drawings-and-controls). That hook sees what the user typed into your `Input` and can change that text or keep your callback from running. The mods API gives that mod no method to press your buttons.
 
 If a message says `needs a key` or `is drawn twice`, [find the cause by that message](plugins/mods/troubleshoot#needs-a-key).
 
 ### Keyboard focus and hotkeys
 
-Your mod never reads the keyboard itself. The user presses a key, Claude Code decides which of your controls it's for, and that control's callback runs. Apart from a [digit hotkey on the band or an `action` binding](plugins/mods/reference#elements), that happens only while your pane or band has keyboard focus. The rest of the time, keys go to the prompt.
+The user presses a key, Claude Code decides which of your controls it's for, and that control's callback runs. Apart from a [digit hotkey on the band or an `action` binding](plugins/mods/reference#look-up), that happens only while your pane or band has keyboard focus.
 
 In the [VS Code extension](#draw-in-the-vs-code-extension), buttons have no hotkeys: the user clicks a button or presses Enter on it, and types into fields.
 
@@ -522,8 +1077,6 @@ This table lists what a key does while your pane or band has keyboard focus:
 | Ctrl+X then Ctrl+A | [Collapses the band](#when-the-user-collapses-the-band) to one row while a mod draws there, or expands it again. These keys also work while the prompt has the focus. |
 | Esc | Returns keyboard focus to the prompt. With `closeOnEscape: true`, it also closes the pane. |
 
-A mod can't bind Tab or the arrow keys to anything else, so a game steers with `w`, `a`, `s`, and `d`.
-
 #### Set a hotkey and the first focus
 
 * **`hotkey`**: to let the user press a `Button` with one key, give it a `hotkey` of one digit or one lowercase letter, as in `hotkey: 'a'`
@@ -533,10 +1086,10 @@ How a hotkey shows depends on the button and the app:
 
 | Button | In the terminal | In the Desktop app | In the VS Code extension |
 | :- | :- | :- | :- |
-| With brackets, the default | `[ Add one ]`, with no hotkey shown | The label with a small key beside it | The label, and the hotkey does nothing |
-| With `plain: true` | `1: One` | The label with a small key beside it | The label, and the hotkey does nothing |
+| With brackets, the default | `[ Add one ]`, with no hotkey shown | A small key beside the label, or beside the [children](plugins/mods/reference#button-children) if the button has any | The label, and the hotkey does nothing |
+| With `plain: true` | `1: One` | A small key beside the label, or beside the children if the button has any | The label, and the hotkey does nothing |
 
-In the terminal, name the key in a bracketed button's label, or use `plain: true`, so the user can see what to press. The [elements reference](plugins/mods/reference#elements) has the other `Button` rules: `action`, digit hotkeys on the band, and two buttons on one hotkey.
+In the terminal, name the key in a bracketed button's label, or use `plain: true`, so the user can see what to press. The [type declarations](plugins/mods/reference#look-up) have the other `Button` rules: `action`, digit hotkeys on the band, and two buttons on one hotkey.
 
 #### When the user collapses the band
 
@@ -551,9 +1104,9 @@ A collapsed band hides everything the mods draw there and shows one dim row inst
 ▸ plugin panel hidden · ctrl+x ctrl+a or click to show
 ```
 
-The same keys, or in fullscreen rendering a click on the row, expand the band again. Until then, nothing presses a button in it: no hotkey, no digit typed into an empty prompt, and no keybinding for a button's [`action`](plugins/mods/reference#elements). If the band has keyboard focus when the user collapses it, the focus returns to the prompt, and Ctrl+X then Tab skips the band while it's collapsed.
+The same keys, or in fullscreen rendering a click on the row, expand the band again. Until then, nothing presses a button in it. If the band has keyboard focus when the user collapses it, the focus returns to the prompt, and Ctrl+X then Tab skips the band while it's collapsed.
 
-The band stays collapsed until the user expands it, even after `/clear`, and is expanded again the next time Claude Code starts. Your mod can't expand it or tell that it's collapsed: the `ui.render` hook keeps running, and nothing in `e.props` says so. Don't make the band the only place your mod shows something the user has to answer.
+The band stays collapsed until the user expands it, even after `/clear`, and is expanded again the next time Claude Code starts. Your mod can't expand it. Don't make the band the only place your mod shows something the user has to answer. To show that elsewhere only while the band is collapsed, read `e.props.isCollapsed` in your `ui.render` hook, which keeps running. `isCollapsed` requires Claude Code v2.1.321 or later.
 
 ### Take typed input and draw a row for each item
 
@@ -632,14 +1185,14 @@ on('ui.render', { component: 'Pane' }, async ($, e, next) => {
 })
 ```
 
-To try the pane:
+In the pane, you can add and delete notes:
 
 * **Add a note**: type a line and press Enter. The line appears as a new row, and the field empties.
 * **Delete a note**: press Tab until the note's `x` button has the focus, then press Enter. The `x` is the button's label and not a hotkey, so typing the letter doesn't press it.
 
 Each change follows the same render cycle as `hello-tabs`: the callback changes `notes`, calls `redraw`, and saves the list to `$.store`. If your hook draws the pane again while the user is typing a note, the field keeps their text as long as the hook passes the same `value` each time. To replace their text with your own, pass a different `value`.
 
-The example saves the notes and doesn't load them. To bring them back in the next session, read them in a `session.start` hook, the way `hello-tabs` reads `count`.
+The example saves the notes and doesn't load them. To bring them back in the next local session, read them in a `session.start` hook, the way `hello-tabs` reads `count`.
 
 These props make up the field's line, `Note: Type a note and press Enter ⏎ add`:
 
@@ -658,7 +1211,7 @@ A drawing is a snapshot: it shows what your `ui.render` hook returned the last t
 
 ### When Claude Code redraws without being asked
 
-Claude Code runs your `ui.render` hook again when the site's props change or the terminal's width changes. When a `Client` in the site fails and your mod handles [`ui.fault`](plugins/mods/reference#interface), Claude Code runs the hook once more after your `ui.fault` hooks return, so your `ui.render` hook can leave the `Client` out. It doesn't run the hook on a timer, and it can't tell when a variable in your module changes.
+Claude Code runs your `ui.render` hook again when the site's props change or the terminal's width changes. When a `Client` in the site fails and your mod handles [`ui.fault`](#when-a-client-fails), Claude Code runs the hook once more after your `ui.fault` hooks return, so your `ui.render` hook can omit the `Client`. It doesn't run the hook on a timer, and it can't tell when a variable in your module changes.
 
 ### Redraw when your data changes
 
@@ -705,7 +1258,7 @@ on('session.start', async ($, e, next) => {
 })
 ```
 
-Claude Code now runs your `ui.render` hook once a second. The timer stops when the module reloads, and the new instance of the module starts its own.
+Claude Code now runs your `ui.render` hook once a second. The timer stops after the module reloads, and the new instance of the module starts its own.
 
 ### How often a site can redraw
 
@@ -719,11 +1272,18 @@ Where a mod keeps a value decides how long the value lasts: until the module rel
 
 | Keep it in | It lasts until | Use it for |
 | :- | :- | :- |
-| A module-level variable | The module reloads, which happens every time you save a file during development | Values you can lose, as `tab` is in `hello-tabs` |
+| A module-level variable | The module reloads, such as when you edit the module during development | Values you can lose, such as the `tab` variable in the `hello-tabs` mod |
 | `$.state` | The session ends, or the user runs `/clear`, `/resume`, or `/branch` | Values a drawing depends on that should survive a reload |
-| `$.store` | Your mod deletes it, or no session reads or writes the store for [`cleanupPeriodDays`](settings-reference#cleanupperioddays). The store is a key-value store, saved as a JSON file of your plugin's own under `~/.claude/plugins/store/`. | Settings, history, anything the user expects to find next time |
+| `$.store` | Your mod deletes it, or no session reads or writes the store for [`cleanupPeriodDays`](settings-reference#cleanupperioddays). In an Anthropic-hosted cloud session, [values can be missing sooner](#store-in-cloud-sessions). | Settings, history, anything the user expects to find next time |
 
-`$.store.get(key)` resolves to the value or `undefined`, and `$.store.set(key, value)` takes any JSON value.
+`$.store` is a key-value store, saved as a JSON file of your plugin's own under `~/.claude/plugins/store/`. `$.store.get(key)` resolves to the value or `undefined`, and `$.store.set(key, value)` takes any JSON value.
+
+### Handle missing `$.store` values in cloud sessions
+
+In an Anthropic-hosted [cloud environment](cloud-environments), Claude Code saves `$.store` on the session's VM, so `$.store.get` resolves to `undefined` for a key your mod saved only on another machine or VM. Give each value a default, as in `(await $.store.get('count')) ?? 0`, to cover cases such as these:
+
+* **A user starts a new cloud session**: it begins without the values that earlier local or cloud sessions saved
+* **A user reopens a session after its VM was [reclaimed](claude-code-on-the-web#environment-expired)**: it runs on a fresh VM, without the values it saved itself
 
 ### Keep a value in `$.state`
 
@@ -799,7 +1359,7 @@ Keep `redraw` for the tab buttons, because `tab` is still a variable.
 
 ### Load a saved value again after `/clear`
 
-If your mod copies a saved value from `$.store` into `$.state` at `session.start`, it has to copy it again after `/clear`, `/resume`, or `/branch`. Those commands reset every `$.state` value to its default, and `session.start` doesn't fire again. [`classic.SessionStart`](plugins/mods/events#hook-the-settings-hook-events) does fire after each of them, with `e.source` set to `clear`, `resume`, or `fork`, so copy the value again in a hook on it. Otherwise your drawing shows the default, and a callback that saves the `$.state` value writes the default over what you stored.
+If your mod copies a `$.store` value into `$.state` at the `session.start` event, copy the value again in a [`classic.SessionStart`](plugins/mods/events#hook-the-settings-hook-events) hook. The `/clear`, `/resume`, and `/branch` commands reset the `$.state` value to its default and fire the `classic.SessionStart` event. If you skip the hook, your drawing shows the default, and a callback that saves the `$.state` value overwrites what you stored.
 
 This code loads `count` from both hooks. It builds on the `$.state` version of `hello-tabs`, where `count` is an atom and `update` is imported. Put `loadCount` above `register`, and add the `loadCount` call to the `session.start` hook you already have. `classic.SessionStart` also fires at startup and after compaction, which doesn't reset `$.state`, so the filter on `source` keeps the hook to the three resets:
 
@@ -831,9 +1391,9 @@ To check the reload without a session, [test the drawing after `/clear`](plugins
 
 ### Save from more than one session
 
-Every session on your machine that runs your mod shares one `$.store`. A `get` followed by a `set` isn't atomic. When two sessions each read a value, change it, and write it back, they race, and the second write replaces the first.
+Local sessions on your machine that run your mod share one `$.store`. A `get` followed by a `set` isn't atomic. When two sessions each read a value, change it, and write it back, they race, and the second write replaces the first.
 
-To make that less likely:
+To make a lost write less likely, do the following:
 
 * **Give each item its own key**: a `set` changes only its own key, so sessions that write different keys don't overwrite each other
 * **Read again right before you write**: for a value that several sessions change, `get` the key in the callback and build the new value from that, not from a copy you loaded at `session.start`. Another session's write is still lost if it lands between your `get` and your `set`.
@@ -857,4 +1417,4 @@ If a second session has pressed its own button three times since this session st
 * [React to events](plugins/mods/events): feed your drawing from tool calls and turns
 * [Use the mods API](plugins/mods/api): feed your drawing from timers and model calls
 * [Test a drawing](plugins/mods/test#test-a-drawing): press your buttons from a test, on more than one surface
-* [Render sites](plugins/mods/reference#render-sites) and [elements](plugins/mods/reference#elements): each site's props and each element's props
+* [Mods reference](plugins/mods/reference): where to look up a prop, which app draws each site, and the limits
