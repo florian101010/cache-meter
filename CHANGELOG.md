@@ -2,6 +2,20 @@
 
 All notable changes to Cache Meter, a Claude Code mod. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.2] – 2026-12-31
+
+Knows Opus 5.6, Sonnet 5.6, Fable 5.2 and Mythos 5.2, and keeps up with the official documentation as of 2026-12-31 (issue #27). Requires Claude Code 2.1.295 or later.
+
+### Fixed
+- **What caching saved, on the new models:** cache reads count at 0.05× of the input price on Opus 5.6 and Sonnet 5.6 and at 0.025× on Fable 5.2 and Mythos 5.2 (pricing › *Prompt caching*). They fell back to 0.1×, so the pane showed too small a saving.
+- **No false note at an effort change:** on Opus 5.6, Sonnet 5.6 and Fable 5.2 Cache Meter said the request re-writes the cache, although the cache stays. The rule now follows the documentation's "and later" by version, so the next model of these families is covered too.
+- **Warm miss after an effort change:** the cause names the setups where such a change still splits the cache – experimental betas off, a HIPAA configuration, a cloud provider or Claude apps gateway before Claude Code 2.1.347 (prompt-caching › *Changing effort level*).
+
+### Changed
+- Docs: since Claude Code 2.1.323 every mod has a row of its own above the prompt; the built-in guard also loads with a `managed-mcp.json` file; a link to a renamed section of the mods admin page.
+- Prices checked against the pricing page on 2026-12-31.
+- CI pinned to Claude Code 2.1.358.
+
 ## [0.14.1] – 2026-12-11
 
 Three findings of Anthropic's directory check on 0.14.0 ("May use a credential from the user's machine") were names, not credentials. Nothing changes in what the mod does.
@@ -381,6 +395,7 @@ Changes for Anthropic's plugin directory, whose validation blocked 0.5.1.
 - Pane `/tokens`: per-request token history, totals, plan limits, cost.
 - `/keepwarm`.
 
+[0.14.2]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.14.1...cache-meter--v0.14.2
 [0.14.1]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.14.0...cache-meter--v0.14.1
 [0.14.0]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.13.2...cache-meter--v0.14.0
 [0.13.2]: https://github.com/florian101010/cache-meter/compare/cache-meter--v0.13.1...cache-meter--v0.13.2
