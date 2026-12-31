@@ -31,7 +31,7 @@ A live countdown above the prompt: minutes until the cache expires, the hit rate
 
 ### ☕ Keep it
 
-Type **`/keepwarm`** before lunch or a meeting. Shortly before expiry one ping – your conversation sent once more and billed as a cache read – keeps the cache alive – its cache read about **1/20 of a re-write or less** (1/40 on Opus 5.5 and Sonnet 5.5), with hard limits so it never runs away. Every ping flashes a heartbeat in the band, so you see it working. **Never think about it again:** `/keepwarm auto` once, and every break of the session stays warm by itself. Forgot? An optional **notification** from your terminal reminds you ten minutes before the cache expires.
+Type **`/keepwarm`** before lunch or a meeting. Shortly before expiry one ping – your conversation sent once more and billed as a cache read – keeps the cache alive – its cache read about **1/20 of a re-write or less** (1/40 on Opus and Sonnet 5.5 and 5.6), with hard limits so it never runs away. Every ping flashes a heartbeat in the band, so you see it working. **Never think about it again:** `/keepwarm auto` once, and every break of the session stays warm by itself. Forgot? An optional **notification** from your terminal reminds you ten minutes before the cache expires.
 
 </td>
 <td width="33%" valign="top">
@@ -175,8 +175,8 @@ The band shows `↻` while it runs. Whenever 10 minutes or less of the one-hour 
 | | Re-write after expiry (1-hour cache write) | One ping (cache read) | Pings that cost as much as one re-write |
 |---|---|---|---|
 | Most models | 2× | 0.1× | ≈ 20 |
-| Claude Opus 5.5, Claude Sonnet 5.5 | 2× | 0.05× | ≈ 40 |
-| Claude Fable 5.1, Claude Mythos 5.1 | 2× | 0.025× | ≈ 80 |
+| Claude Opus 5.6 and 5.5, Claude Sonnet 5.6 and 5.5 | 2× | 0.05× | ≈ 40 |
+| Claude Fable 5.2 and 5.1, Claude Mythos 5.2 and 5.1 | 2× | 0.025× | ≈ 80 |
 
 Each ping also pays for its few uncached tokens and its answer – one word, plus any thinking the model does first: a fork repeats the main thread's last request (model, system prompt, tools) and takes no output cap (types: `ModelForkRequest` has only a prompt), so at a high effort level that thinking is billed as output. The table's break-even is therefore an upper bound. On a subscription these are shares of your plan limits rather than dollars; how cache reads count towards the 5-hour and weekly limits is not documented, so watch the limits in `/tokens`.
 
@@ -293,7 +293,7 @@ It stays with you: the report goes only to your own clipboard – the one of the
 
 ## Features
 
-**Band above the prompt** – one line that never wraps, drawn above whatever other mods put in the band:
+**Band above the prompt** – one line that never wraps, in a row of its own; other mods' rows stack with it in the order the mods run (before Claude Code 2.1.323 all mods shared one drawing, and Cache Meter keeps theirs below its row):
 
 | Part | Meaning |
 |---|---|
@@ -315,7 +315,7 @@ Four more places, only when there is something to say:
 |---|---|
 | Under each answer | `◉ Cache Meter · ≈ $0.42 API value · 3 requests · 97% from cache · 6.0k written to cache` – what the session cost rose by during this answer (subagents it started count; `spent` on an API key; no cost under half a cent), its model requests and how they used the cache. Option [`turnLine`](#configuration) |
 | At a model switch | While the cache is warm, Claude Code asks you to confirm a `/model` switch. Cache Meter adds a note with Claude Code's own estimate and the time left: *Model switch re-writes 148.0k tokens to the cache (≈ $1.18) · cache warm 42m more – after it expires, switching adds nothing.* It never blocks or approves a switch |
-| When a request splits the cache | While the cache is warm, a request that changes what the cache is keyed on – the model for one turn (a skill or command that names its own, `opusplan`), or the effort level on a model where that splits it – gets a note the moment it goes out: *This request re-writes 148.0k tokens to the cache: effort high → medium.* Effort changes keep the cache on Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1 with an API key or a subscription, so these models get no note on any provider – on Amazon Bedrock, Google Cloud's Agent Platform or a Claude apps gateway, with `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` set or under a HIPAA configuration, the change does split the cache, and the Health tab names it afterwards ([prompt-caching › Changing effort level](https://code.claude.com/docs/en/prompt-caching#changing-effort-level)). Fast mode is not observable for a mod |
+| When a request splits the cache | While the cache is warm, a request that changes what the cache is keyed on – the model for one turn (a skill or command that names its own, `opusplan`), or the effort level on a model where that splits it – gets a note the moment it goes out: *This request re-writes 148.0k tokens to the cache: effort high → medium.* Effort changes keep the cache on Opus 5.5 and later, Sonnet 5.5 and later, Fable 5.1 and later and Haiku 5.5 with an API key or a subscription, so these models get no note on any provider – on Amazon Bedrock, Google Cloud's Agent Platform or a Claude apps gateway before Claude Code 2.1.347, with `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` set or under a HIPAA configuration, the change does split the cache, and the Health tab names it afterwards ([prompt-caching › Changing effort level](https://code.claude.com/docs/en/prompt-caching#changing-effort-level)). Fast mode is not observable for a mod |
 | Before the cache expires (option [`expiryNotice`](#configuration), off by default) | One terminal notification per cache window, about 10 minutes before a one-hour cache expires, while keepwarm is off: *Prompt cache expires in 10m – the next prompt would re-write 148.0k tokens. Type /keepwarm to keep it.* It goes through your own notification channel (Claude Code's `preferredNotifChannel` setting – the terminal's own notification or just a bell, which shows no text) and your `Notification` settings hooks |
 
 **Pane `/tokens`** – the dashboard with its Overview, Context and Health tabs, and `/tokens report` for a Markdown copy; see [above](#see-everything-with-tokens). The Context tab's *What the conversation holds* lists the tool results of the main conversation since the start or the last compact – by tool and the five largest, labelled with the file path or, for Bash, only the program name (an MCP tool by its own name). The Overview's request chart draws one column per request: its height is the share not read from the cache, so a cold re-write stands out as a tall red column, a first write of the cache in blue. In the fullscreen renderer, point at a column to see its time, tokens, hit rate, writes and output – as many as fit.
@@ -326,10 +326,10 @@ Four more places, only when there is something to say:
 
 ## Requirements
 
-- **Claude Code 2.1.295 or later**, in the terminal or the Code tab of the Desktop app (see [where mods run](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run)). The pane's buttons carry styled text, which Claude Code draws from 2.1.295 ([reference › Elements](https://code.claude.com/docs/en/plugins/mods/reference#elements)). Tested with **2.1.341**.
+- **Claude Code 2.1.295 or later**, in the terminal or the Code tab of the Desktop app (see [where mods run](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run)). The pane's buttons carry styled text, which Claude Code draws from 2.1.295 ([reference › Elements](https://code.claude.com/docs/en/plugins/mods/reference#elements)). Tested with **2.1.358**.
 - Mods enabled – the default; see [turn mods on or off](https://code.claude.com/docs/en/plugins/mods/overview#turn-mods-on-or-off).
 - In the VS Code extension (2.1.299 or later) the `/tokens` pane draws, the band above the prompt does not, and buttons are clicked rather than keyed ([interface › Draw in the VS Code extension](https://code.claude.com/docs/en/plugins/mods/interface#draw-in-the-vs-code-extension)). Under `claude -p` the hooks run but nothing is drawn, and `/keepwarm` refuses to start.
-- **With managed settings or a Team or Enterprise `/login`**, Claude Code's built-in guard keeps an installed mod's hooks on settings hook events and on compaction from running ([admin › Know which hooks of a user's mod don't run](https://code.claude.com/docs/en/plugins/mods/admin#know-which-hooks-of-a-users-mod-dont-run)). Cache Meter then misses `/clear`, `/resume`, `/branch`, model switches, compactions and the errors a turn ends on: the countdown can read *warm* after a model switch or a compaction although the cache is cold, and the Health tab counts no API errors. `/plugin` says so in the plugin's details and its **Errors** tab (Claude Code 2.1.299 or later); an administrator can install the mod as one of the organization's mods, where these hooks run.
+- **With managed settings, a `managed-mcp.json` file or a Team or Enterprise `/login`**, Claude Code's built-in guard keeps an installed mod's hooks on settings hook events and on compaction from running ([admin › Hooks the guard passes over](https://code.claude.com/docs/en/plugins/mods/admin#hooks-the-guard-passes-over)). Cache Meter then misses `/clear`, `/resume`, `/branch`, model switches, compactions and the errors a turn ends on: the countdown can read *warm* after a model switch or a compaction although the cache is cold, and the Health tab counts no API errors. `/plugin` says so in the plugin's details and its **Errors** tab (Claude Code 2.1.299 or later); an administrator can install the mod as one of the organization's mods, where these hooks run.
 
 ## Installation
 
@@ -469,7 +469,7 @@ What it reads never goes into these: `$.settings.read()` is read for one value, 
 <details>
 <summary><b>Does it cost anything?</b></summary>
 
-Only what you start yourself. A `/keepwarm` ping reads your context at the cache-read price – about 1/20 of re-writing it after expiry (1/40 on Opus 5.5 and Sonnet 5.5, 1/80 on Fable 5.1 and Mythos 5.1), at most 12 pings per run – with `/keepwarm auto`, per break (two for a two-hour break). On an API key that is billed like any request, on a plan it counts against your limits. **Count exactly** uses free token counting. Everything else costs nothing.
+Only what you start yourself. A `/keepwarm` ping reads your context at the cache-read price – about 1/20 of re-writing it after expiry (1/40 on Opus and Sonnet 5.5 and 5.6, 1/80 on Fable and Mythos 5.1 and 5.2), at most 12 pings per run – with `/keepwarm auto`, per break (two for a two-hour break). On an API key that is billed like any request, on a plan it counts against your limits. **Count exactly** uses free token counting. Everything else costs nothing.
 </details>
 
 <details>

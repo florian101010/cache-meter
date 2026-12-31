@@ -369,13 +369,14 @@ export function columnCells(values: readonly Column[], width: number, rows: numb
 }
 
 /**
- * Cache-read price as a multiple of the base input price, by model: 0.05× on Opus 5.5 and Sonnet
- * 5.5, 0.025× on Fable 5.1 and Mythos 5.1, 0.1× elsewhere. Source and how to keep these current:
- * CONTRIBUTING.md › Prices (pricing › Prompt caching, checked 2026-11-02).
+ * Cache-read price as a multiple of the base input price, by model: 0.05× on Opus and Sonnet 5.5 and
+ * 5.6, 0.025× on Fable and Mythos 5.1 and 5.2, 0.1× elsewhere. Only the models the page names: a later
+ * one falls back to 0.1× until it is listed there. Source and how to keep these current:
+ * CONTRIBUTING.md › Prices (pricing › Prompt caching, checked 2026-12-31).
  */
 export function readMultiplier(model: string): number {
-  if (/(opus|sonnet)-5-5/.test(model)) return 0.05
-  if (/(fable|mythos)-5-1/.test(model)) return 0.025
+  if (/(opus|sonnet)-5-[56](?!\d)/.test(model)) return 0.05
+  if (/(fable|mythos)-5-[12](?!\d)/.test(model)) return 0.025
 
   return 0.1
 }
@@ -599,11 +600,20 @@ export function switchNote(tokens: number, usd: number, isKnownPrice: boolean, r
 }
 
 /**
- * Whether changing effort keeps the cache on this model: on Opus 5.5, Sonnet 5.5, Haiku 5.5 and
- * Fable 5.1 with an API key or a subscription it does (prompt-caching › Changing effort level).
+ * Whether changing effort keeps the cache on this model: "On Fable 5.1 and later, Opus 5.5 and later,
+ * Sonnet 5.5 and later, and Haiku 5.5" it does by default with an API key or a subscription
+ * (prompt-caching › Models that keep cached context when effort changes). So the version counts, not a
+ * list of ids: a model newer than this code gets no false note. Haiku is named without "and later".
+ * An id without a minor version is x.0; eight digits after the major one are a date, not a version.
  */
 export function effortKeepsCache(model: string): boolean {
-  return /(opus|sonnet|haiku)-5-5|fable-5-1/.test(model)
+  if (/haiku-5-5(?!\d)/.test(model)) return true
+  const m = /(opus|sonnet|fable)-(\d{1,2})(?!\d)(?:-(\d{1,2})(?!\d))?/.exec(model)
+  if (m === null) return false
+  const major = Number(m[2])
+  const minor = Number(m[3] ?? 0)
+
+  return major > 5 || (major === 5 && minor >= (m[1] === 'fable' ? 1 : 5))
 }
 
 /** What changed between two main requests that splits the cache: a model or an effort that does not keep it. */
@@ -630,8 +640,9 @@ export function toolDiff(before: readonly string[], after: readonly string[]): {
 
 /**
  * Why a warm cache was re-written, from what is observable: the model, an effort that splits the
- * cache, a pause longer than the real TTL, the tool set (only without tool search), an effort change on a model that keeps the
- * cache only with an API key or a subscription. The rest is named, not guessed
+ * cache, a pause longer than the real TTL, the tool set (only without tool search), an effort change on
+ * a model that keeps the cache except in some setups (experimental betas off, HIPAA, a cloud provider
+ * or gateway before 2.1.347: › Models that keep cached context when effort changes). The rest is named, not guessed
  * (prompt-caching › Actions that invalidate the cache; › Turning on fast mode: fast and standard speed
  * keep separate caches, and Claude Code's own fallback to standard speed after a rate limit and its
  * return count as switches too).
@@ -652,7 +663,7 @@ export function breakCause(i: {
   if (i.tools !== null && (i.tools.added > 0 || i.tools.removed > 0)) {
     return `tool set changed (+${i.tools.added} / −${i.tools.removed} MCP tools)`
   }
-  if (i.effortOnly !== null) return `${i.effortOnly} – keeps the cache on this model only with an API key or a subscription`
+  if (i.effortOnly !== null) return `${i.effortOnly} – splits the cache on this model only with experimental betas off, under HIPAA, or on a cloud provider before 2.1.347`
   // Not "not observable": the tool set was not compared, so it is not ruled out.
   if (i.isToolsUnknown === true) return 'cause not checked: the context estimate failed, so a tool-set change is not ruled out'
 
